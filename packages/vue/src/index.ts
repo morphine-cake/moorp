@@ -65,18 +65,19 @@ export function startPreview({ load, setup, root }: PreviewOptions): () => void 
     root.style.boxSizing = 'border-box'
     root.style.padding = p.padding ? `${p.padding}px` : ''
     // Hug: root shrinks to its content so the reported size is the content's, not the iframe's.
-    if (hug) root.style.display = 'inline-block'
-    else if (p.alignment || p.verticalAlignment) {
-      const pos = (v?: string) => (v === 'start' ? 'flex-start' : v === 'end' ? 'flex-end' : 'center')
-      root.style.display = 'flex'
-      root.style.height = '100vh'
-      root.style.justifyContent = p.alignment ? pos(p.alignment) : ''
-      root.style.alignItems = p.verticalAlignment ? pos(p.verticalAlignment) : ''
-    } else {
-      root.style.display = 'block'
+    if (hug) {
+      root.style.display = 'inline-block'
       root.style.height = ''
       root.style.justifyContent = ''
       root.style.alignItems = ''
+    }
+    else {
+      // Fixed-size frames centre the component by default, on both axes.
+      const pos = (v: string = 'center') => (v === 'start' ? 'flex-start' : v === 'end' ? 'flex-end' : 'center')
+      root.style.display = 'flex'
+      root.style.height = '100vh'
+      root.style.justifyContent = pos(p.alignment)
+      root.style.alignItems = pos(p.verticalAlignment)
     }
   }
 

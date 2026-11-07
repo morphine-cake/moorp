@@ -243,14 +243,14 @@ const shortcuts: [string, string[]][] = [
         </PropRow>
         <PropRow label="Align" :cols="1">
           <div class="grid grid-cols-2 gap-2">
-            <ToggleGroup label="Horizontal alignment" :model-value="frame.presentation?.alignment" :options="hAlign" @update:model-value="setPres({ alignment: $event as Presentation['alignment'] })" />
-            <ToggleGroup label="Vertical alignment" :model-value="frame.presentation?.verticalAlignment" :options="vAlign" @update:model-value="setPres({ verticalAlignment: $event as Presentation['verticalAlignment'] })" />
+            <ToggleGroup label="Horizontal alignment" :model-value="frame.presentation?.alignment ?? 'center'" :options="hAlign" @update:model-value="setPres({ alignment: ($event === 'center' ? undefined : $event) as Presentation['alignment'] })" />
+            <ToggleGroup label="Vertical alignment" :model-value="frame.presentation?.verticalAlignment ?? 'center'" :options="vAlign" @update:model-value="setPres({ verticalAlignment: ($event === 'center' ? undefined : $event) as Presentation['verticalAlignment'] })" />
           </div>
         </PropRow>
         <PropRow label="HTML class" for="p-html" :cols="1">
           <Input id="p-html" size="sm" :model-value="frame.presentation?.htmlAttributes?.class ?? ''" placeholder="dark" @change="setHtmlClass" />
         </PropRow>
-        <p class="text-[11px] leading-4 fg-ghost">Frame settings only. They never change the component's own CSS. Alignment places the component inside fixed-size frames (hug frames fit their content). The HTML class lets one frame show a dark theme (Tailwind <code class="type-code-xs">dark</code>); other attributes, like <code class="type-code-xs">data-theme</code>, can be set in the canvas file.</p>
+        <p class="text-[11px] leading-4 fg-ghost">Frame settings only. They never change the component's own CSS. Alignment places the component inside fixed-size frames (centred by default; hug frames fit their content). The HTML class lets one frame show a dark theme (Tailwind <code class="type-code-xs">dark</code>); other attributes, like <code class="type-code-xs">data-theme</code>, can be set in the canvas file.</p>
       </PanelSection>
 
     </template>
