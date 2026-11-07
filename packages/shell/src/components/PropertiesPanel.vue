@@ -169,7 +169,7 @@ const shortcuts: [string, string[]][] = [
         </template>
         <template v-else>
           <div class="flex flex-wrap gap-1.5">
-            <Button v-for="p in presets" :key="p.label" variant="outline" size="xs" @click="patchFrame(id(), { width: p.width, height: p.height })">{{ p.label }}</Button>
+            <Button v-for="p in presets" :key="p.label" variant="secondary" size="xs" @click="patchFrame(id(), { width: p.width, height: p.height })">{{ p.label }}</Button>
           </div>
           <div class="grid grid-cols-2 gap-2">
             <div class="flex flex-col gap-1.5"><Label for="p-w">Width</Label><Input id="p-w" type="number" min="40" :model-value="frame.width" @change="patchFrame(id(), { width: num($event) })" /></div>
@@ -195,7 +195,7 @@ const shortcuts: [string, string[]][] = [
           <div class="flex gap-2">
             <input
               type="color"
-              class="bg-field-bg border-field-border h-8 w-10 shrink-0 cursor-pointer rounded-lg border p-0.5"
+              class="bg-field-solid hover:bg-field-solid-hover h-8 w-10 shrink-0 cursor-pointer rounded-lg p-1"
               :value="frame.presentation?.background ?? '#ffffff'"
               aria-label="Background colour"
               @input="setPres({ background: ($event.target as HTMLInputElement).value })"
@@ -226,9 +226,9 @@ const shortcuts: [string, string[]][] = [
 
       <PanelSection>
         <div class="flex flex-wrap gap-2">
-          <Button v-if="frame.source" variant="outline" size="sm" title="Open the component file in your editor" @click="openFrameSource(id())"><ExternalLink /> Open source</Button>
-          <Button variant="outline" size="sm" @click="copyFrame(id())"><Copy /> Duplicate</Button>
-          <Button variant="outline" size="sm" title="Zoom to this frame" @click="fitFrames(id())"><Focus /> Zoom to</Button>
+          <Button v-if="frame.source" variant="secondary" size="sm" title="Open the component file in your editor" @click="openFrameSource(id())"><ExternalLink /> Open source</Button>
+          <Button variant="secondary" size="sm" @click="copyFrame(id())"><Copy /> Duplicate</Button>
+          <Button variant="secondary" size="sm" title="Zoom to this frame" @click="fitFrames(id())"><Focus /> Zoom to</Button>
           <Button variant="destructive" size="sm" @click="removeFrame(id())"><Trash2 /> Delete</Button>
         </div>
       </PanelSection>
@@ -244,7 +244,7 @@ const shortcuts: [string, string[]][] = [
           <Badge variant="neutral">{{ state.canvas?.frames.length ?? 0 }} frame{{ state.canvas?.frames.length === 1 ? '' : 's' }}</Badge>
         </div>
         <p class="type-body-s fg-ghost">Click a frame's title to select it. Drag the title to move it, and drag its edges to resize.</p>
-        <Button variant="outline" size="sm" class="self-start" @click="resetView">Reset view</Button>
+        <Button variant="secondary" size="sm" class="self-start" @click="resetView">Reset view</Button>
       </PanelSection>
       <PanelSection title="Shortcuts (as in Figma)">
         <dl class="flex flex-col gap-1.5">

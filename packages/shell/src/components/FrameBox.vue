@@ -211,7 +211,7 @@ function finishRename(apply: boolean) {
         v-if="renaming"
         ref="nameInput"
         v-model="nameDraft"
-        class="h-7 w-40 min-w-0 border-neutral-300 bg-white px-1.5 py-0.5 text-xs text-neutral-900 focus-visible:bg-white dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-100 dark:focus-visible:bg-neutral-900"
+        class="h-7 w-40 min-w-0 bg-black/[0.06] px-1.5 py-0.5 text-xs text-neutral-900 hover:bg-black/[0.08] focus-visible:bg-black/[0.06] dark:bg-white/10 dark:text-neutral-100 dark:hover:bg-white/15 dark:focus-visible:bg-white/10"
         @pointerdown.stop
         @keydown.enter="finishRename(true)"
         @keydown.esc="finishRename(false)"

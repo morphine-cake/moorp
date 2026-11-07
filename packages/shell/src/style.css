@@ -10,6 +10,24 @@
   --font-geist-mono: "Geist Mono Variable", ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
+/* Solid fields: a filled, borderless shape (like Figma's properties panel) instead of codeva's bordered field.
+   A tint of the foreground colour, so it works on any surface in both themes. */
+:root {
+  --field-solid-bg: color-mix(in srgb, var(--neutral-1000) 5%, transparent);
+  --field-solid-bg-hover: color-mix(in srgb, var(--neutral-1000) 8%, transparent);
+  --field-solid-bg-focus: color-mix(in srgb, var(--neutral-1000) 6%, transparent);
+}
+.dark {
+  --field-solid-bg: color-mix(in srgb, var(--neutral-0) 8%, transparent);
+  --field-solid-bg-hover: color-mix(in srgb, var(--neutral-0) 12%, transparent);
+  --field-solid-bg-focus: color-mix(in srgb, var(--neutral-0) 10%, transparent);
+}
+@theme inline {
+  --color-field-solid: var(--field-solid-bg);
+  --color-field-solid-hover: var(--field-solid-bg-hover);
+  --color-field-solid-focus: var(--field-solid-bg-focus);
+}
+
 @layer base {
   html,
   body,

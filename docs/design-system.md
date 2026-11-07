@@ -29,6 +29,7 @@ When codeva's tokens change, copy the new `globals.css` over `styles/tokens.css`
 
 ## Differences from codeva
 
+- **Solid fields.** `Input`, `Textarea` and the `Select` trigger are filled, borderless shapes (as in Figma's properties panel) instead of codeva's bordered fields. The fill is a tint of the foreground colour (tokens `--field-solid-bg`, `-hover`, `-focus` in `style.css`: 5% / 8% / 6% black in light, 8% / 12% / 10% white in dark), so it works on any surface. Focus and the open select show a 1.5 px inset brand ring, invalid shows an inset red ring, disabled is faded. The panel's secondary actions use the solid `secondary` button instead of `outline`. The other codeva tokens and the `outline` variant are unchanged.
 - **Kbd inside a tooltip.** codeva writes `bg-base/20` there, which is not a valid utility (a custom `@utility` takes no opacity modifier), so it does nothing and the key hint is unreadable on the inverted tooltip. The port uses `bg-background/20` and `dark:bg-background/10`, which is what was meant. Worth fixing in codeva too.
 - **Button** sets `type="button"` by default (no forms here) and wraps plain-text children in `px-0.5` through a render function, like codeva's `wrapLabels`.
 - **Select** is one composite component for the common case (a list of options and a `v-model`), built on the same trigger, content and item parts as codeva. Option values cannot be empty strings.
