@@ -66,8 +66,8 @@ const rows = computed<Row[]>(() => {
 const isCurrent = (path: string) => path === state.current
 const isSelectedFrame = (r: FrameRow) => r.canvasPath === state.current && r.id === state.selected
 
-// Row look (the codeva nav-item tokens): quiet by default, a raised chip with brand text when selected.
-const selectedLook = 'bg-[var(--nav-item-bg-selected)] text-[var(--nav-item-fg-selected)] shadow-[var(--effect-nav-item)]'
+// Row look: quiet by default, a solid brand fill with white text when selected (no border or shadow).
+const selectedLook = 'bg-[var(--brand-bg)] text-[var(--brand-fg-on)] [&_.fg-ghost]:text-inherit [&_.fg-ghost]:opacity-80'
 const quietLook = 'text-[var(--nav-item-fg-default)] hover:bg-[var(--nav-item-bg-hover)] hover:text-[var(--nav-item-fg-hover)]'
 
 // Inline "new canvas" / rename editor (for canvases and for frames).
@@ -207,7 +207,7 @@ async function finish(apply: boolean, fromBlur = false) {
           @dblclick.stop="startFrameRename(row)"
         >
           <template v-if="editing?.kind === 'frame' && editing.id === row.id && row.canvasPath === state.current">
-            <Input ref="input" v-model="draft" class="h-6 text-xs" @click.stop @keydown.enter="finish(true)" @keydown.esc="finish(false)" @blur="finish(true, true)" />
+            <Input ref="input" v-model="draft" size="sm" class="h-6" @click.stop @keydown.enter="finish(true)" @keydown.esc="finish(false)" @blur="finish(true, true)" />
           </template>
           <template v-else>
             <Monitor v-if="row.type === 'page'" class="fg-ghost size-3.5 shrink-0" />

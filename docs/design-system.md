@@ -44,3 +44,7 @@ Tabs, Switch, Checkbox, Radio group, Toggle group, Dialog and Alert dialog, Drop
 ## Checked
 
 Light and dark, in the browser, on the UI-kit page (colour swatches, type scale, every button variant and size with disabled states, field states including invalid and disabled, both select sizes with the open menu and a chosen option, badges, kbd, card, menu and modal surfaces, separators, tooltips with key hints, the theme toggle cycling system, light and dark) and in the app itself with real clicks and typing: creating, renaming and deleting a canvas; adding a frame from the bottom toolbar; binding a source and choosing Fixed width in the panel; undo and redo from the toolbar; keyboard nudge; zoom to selection. `pnpm release:check` passes (tarballs install and run next to Vite 6 and 8).
+
+## Compact form size
+
+The properties panel uses a compact size: labels, inputs, selects and buttons are 12px (`text-xs leading-4`), single-line fields are 28px high (`size="sm"` on `Input`, `Select` and `Textarea`). `PropRow` lays out a label and its value; `ToggleGroup` is the icon segmented control; `ColorPicker` is the fill popover.

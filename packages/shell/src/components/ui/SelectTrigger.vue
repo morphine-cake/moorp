@@ -15,7 +15,8 @@ const props = withDefaults(defineProps<SelectTriggerProps & { size?: 'sm' | 'def
     :data-size="size"
     :class="
       cn(
-        'type-body-m flex w-fit items-center justify-between gap-2 rounded-lg px-2 py-1.5 whitespace-nowrap outline-none transition-[color,box-shadow,background-color]',
+        'flex w-fit items-center justify-between gap-2 rounded-lg px-2 whitespace-nowrap outline-none transition-[color,box-shadow,background-color]',
+        size === 'sm' ? 'py-1 text-xs leading-4' : 'type-body-m py-1.5',
         'bg-field-solid text-field-fg data-[placeholder]:text-field-fg-placeholder [&_svg:not([class*=\'text-\']):not([class*=\'fg-\'])]:text-field-fg-placeholder',
         'hover:bg-field-solid-hover',
         'focus-visible:bg-field-solid-focus focus-visible:shadow-[inset_0_0_0_1.5px_var(--field-border-focus)]',

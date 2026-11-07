@@ -1,3 +1,4 @@
+import { scanColorTokens } from './color-tokens.ts'
 import { existsSync } from 'node:fs'
 import type { ServerResponse } from 'node:http'
 import { createRequire } from 'node:module'
@@ -113,6 +114,7 @@ startPreview({
         if (route === '/api/info' && method === 'GET') return send(res, 200, { root: path.basename(root), adapter, hasPreviewSetup: !!previewSetup() })
         if (route === '/api/canvases' && method === 'GET') return send(res, 200, { canvases: store.list() })
         if (route === '/api/outline' && method === 'GET') return send(res, 200, { outline: store.outline() })
+        if (route === '/api/color-tokens' && method === 'GET') return send(res, 200, { tokens: scanColorTokens(root) })
         if (route === '/api/frame-check' && method === 'GET') {
           const ownOrigin = `http://${req.headers.host}`
           return send(res, 200, await checkFrame(url.searchParams.get('url') ?? '', ownOrigin))

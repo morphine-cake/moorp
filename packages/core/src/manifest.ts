@@ -11,6 +11,8 @@ export type Presentation = {
   background?: string
   padding?: number
   alignment?: 'start' | 'center' | 'end'
+  /** Vertical position of the component in a fixed-size frame. */
+  verticalAlignment?: 'start' | 'center' | 'end'
   overflow?: 'visible' | 'hidden' | 'scroll'
   /** Attributes set on the preview document's `<html>` element, e.g. `{ "class": "dark" }` or `{ "data-theme": "dark" }`. */
   htmlAttributes?: Record<string, string>
@@ -118,6 +120,7 @@ function validatePresentation(value: unknown, at: string): string[] {
   const errors: string[] = []
   if (p.background !== undefined && typeof p.background !== 'string') errors.push(`${at}.background must be a string`)
   if (p.padding !== undefined && (typeof p.padding !== 'number' || !Number.isFinite(p.padding) || p.padding < 0)) errors.push(`${at}.padding must be a number of 0 or more`)
+  if (p.verticalAlignment !== undefined && !['start', 'center', 'end'].includes(p.verticalAlignment as string)) errors.push(`${at}.verticalAlignment must be "start", "center" or "end"`)
   if (p.alignment !== undefined && !['start', 'center', 'end'].includes(p.alignment as string)) errors.push(`${at}.alignment must be "start", "center" or "end"`)
   if (p.overflow !== undefined && !['visible', 'hidden', 'scroll'].includes(p.overflow as string)) errors.push(`${at}.overflow must be "visible", "hidden" or "scroll"`)
   if (p.htmlAttributes !== undefined) {

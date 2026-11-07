@@ -66,12 +66,17 @@ export function startPreview({ load, setup, root }: PreviewOptions): () => void 
     root.style.padding = p.padding ? `${p.padding}px` : ''
     // Hug: root shrinks to its content so the reported size is the content's, not the iframe's.
     if (hug) root.style.display = 'inline-block'
-    else if (p.alignment) {
+    else if (p.alignment || p.verticalAlignment) {
+      const pos = (v?: string) => (v === 'start' ? 'flex-start' : v === 'end' ? 'flex-end' : 'center')
       root.style.display = 'flex'
-      root.style.justifyContent = p.alignment === 'start' ? 'flex-start' : p.alignment === 'end' ? 'flex-end' : 'center'
+      root.style.height = '100vh'
+      root.style.justifyContent = p.alignment ? pos(p.alignment) : ''
+      root.style.alignItems = p.verticalAlignment ? pos(p.verticalAlignment) : ''
     } else {
       root.style.display = 'block'
+      root.style.height = ''
       root.style.justifyContent = ''
+      root.style.alignItems = ''
     }
   }
 

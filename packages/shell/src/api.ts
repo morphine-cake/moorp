@@ -24,6 +24,7 @@ export const api = {
   info: () => request<Info>('/info'),
   list: () => request<{ canvases: string[] }>('/canvases').then((r) => r.canvases),
   /** Frame names and types of every canvas, for the sidebar's layer list. */
+  colorTokens: () => request<{ tokens: { name: string; value: string; file: string }[] }>('/color-tokens').then((r) => r.tokens),
   outline: () => request<{ outline: Record<string, OutlineFrame[]> }>('/outline').then((r) => r.outline),
   get: (path: string) => request<{ canvas: Canvas | null; errors: string[] }>('/canvas' + q(path)),
   save: (path: string, canvas: Canvas) => request<{ ok: true }>('/canvas' + q(path), json('PUT', canvas)),

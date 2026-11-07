@@ -3,6 +3,7 @@ import { computed, useAttrs } from 'vue'
 import { cn } from '@/lib/cn'
 
 defineOptions({ inheritAttrs: false })
+const props = withDefaults(defineProps<{ size?: 'default' | 'sm' }>(), { size: 'default' })
 const model = defineModel<string>()
 const attrs = useAttrs()
 const rest = computed(() => {
@@ -19,7 +20,8 @@ const rest = computed(() => {
     data-slot="textarea"
     :class="
       cn(
-        'type-body-m flex field-sizing-content min-h-20 w-full min-w-0 rounded-lg px-2 py-1.5 outline-none transition-[color,box-shadow,background-color]',
+        'flex field-sizing-content w-full min-w-0 rounded-lg px-2 py-1.5 outline-none transition-[color,box-shadow,background-color]',
+        props.size === 'sm' ? 'min-h-16 text-xs leading-4' : 'type-body-m min-h-20',
         'bg-field-solid text-field-fg placeholder:text-field-fg-placeholder',
         'hover:bg-field-solid-hover',
         'focus-visible:bg-field-solid-focus focus-visible:shadow-[inset_0_0_0_1.5px_var(--field-border-focus)]',
