@@ -17,11 +17,14 @@ const json = (method: string, body?: unknown): RequestInit => ({
 const q = (path: string) => `?path=${encodeURIComponent(path)}`
 
 export type Info = { root: string; adapter: string; hasPreviewSetup: boolean }
+export type OutlineFrame = { id: string; name: string; type: 'design' | 'page' }
 export type FrameCheck = { embeddable: boolean; reason: string; checked?: boolean }
 
 export const api = {
   info: () => request<Info>('/info'),
   list: () => request<{ canvases: string[] }>('/canvases').then((r) => r.canvases),
+  /** Frame names and types of every canvas, for the sidebar's layer list. */
+  outline: () => request<{ outline: Record<string, OutlineFrame[]> }>('/outline').then((r) => r.outline),
   get: (path: string) => request<{ canvas: Canvas | null; errors: string[] }>('/canvas' + q(path)),
   save: (path: string, canvas: Canvas) => request<{ ok: true }>('/canvas' + q(path), json('PUT', canvas)),
   create: (path: string) => request<{ ok: true }>('/canvas' + q(path), json('POST')),

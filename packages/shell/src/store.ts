@@ -1,6 +1,6 @@
-import { computed, reactive, watch } from 'vue'
+import { computed, nextTick, reactive, watch } from 'vue'
 import { duplicateFrame, isValidCanvasPath, nextFrameId, type Canvas, type Frame, type Presentation } from '@moorp/core'
-import { api, subscribe, type Info } from './api'
+import { api, subscribe, type Info, type OutlineFrame } from './api'
 import type { Action } from './shortcuts.ts'
 import { createUndoStack } from './undo.ts'
 
@@ -9,6 +9,8 @@ type View = { tx: number; ty: number; s: number }
 export const state = reactive({
   info: null as Info | null,
   canvases: [] as string[],
+  /** Frame names of every canvas (from the server), for the sidebar. The open canvas is read from `canvas` instead, so edits show at once. */
+  outline: {} as Record<string, OutlineFrame[]>,
   current: null as string | null,
   canvas: null as Canvas | null,
   selected: null as string | null,
@@ -146,6 +148,10 @@ export async function openCanvas(path: string | null) {
   saveTimer = undefined
   await save()
   state.current = path
+  if (path) {
+    expanded.add(path)
+    saveExpanded()
+  }
   state.selected = null
   state.canvas = null
   lastSaved = ''
@@ -165,10 +171,71 @@ export async function refreshList() {
   state.canvases = await api.list()
 }
 
+export async function refreshOutline() {
+  try {
+    state.outline = await api.outline()
+  } catch {
+    /* the list just stays as it was */
+  }
+}
+
+// Which canvases show their frames in the sidebar (remembered). Opening a canvas expands it.
+const EXPANDED_KEY = 'moorp:expanded'
+export const expanded = reactive(new Set<string>((() => {
+  try {
+    return JSON.parse(localStorage.getItem(EXPANDED_KEY) ?? '[]') as string[]
+  } catch {
+    return []
+  }
+})()))
+function saveExpanded() {
+  try {
+    localStorage.setItem(EXPANDED_KEY, JSON.stringify([...expanded]))
+  } catch {
+    /* ignore */
+  }
+}
+export function toggleExpanded(path: string) {
+  expanded.has(path) ? expanded.delete(path) : expanded.add(path)
+  saveExpanded()
+}
+
+/** The frames to list under a canvas: live from the open canvas, the server's summary for the others. */
+export function framesOf(path: string): OutlineFrame[] {
+  if (path === state.current && state.canvas) return state.canvas.frames.map((f) => ({ id: f.id, name: f.name, type: f.type }))
+  return state.outline[path] ?? []
+}
+
+/** Bring a frame into view without changing the zoom: only moves the canvas when the frame is not (mostly) on screen. */
+export function revealFrame(id: string) {
+  const f = state.canvas?.frames.find((x) => x.id === id)
+  const el = document.querySelector<HTMLElement>(`.frame[data-id="${id}"] .body`)
+  if (!f) return
+  const { tx, ty, s } = state.view
+  const { w, h } = state.viewport
+  const fw = el?.offsetWidth ?? (typeof f.width === 'number' ? f.width : 240)
+  const fh = el?.offsetHeight ?? (typeof f.height === 'number' ? f.height : 120)
+  const left = f.x * s + tx
+  const top = f.y * s + ty
+  const margin = 24
+  const inside = left >= margin && top >= margin + 36 && left + fw * s <= w - margin && top + fh * s <= h - margin
+  if (inside) return
+  state.view.tx = w / 2 - (f.x + fw / 2) * s
+  state.view.ty = h / 2 - (f.y + fh / 2) * s
+}
+
+/** Click on a frame in the sidebar: open its canvas if needed, select the frame, and show it. */
+export async function selectFrameFromList(path: string, id: string) {
+  if (path !== state.current) await openCanvas(path)
+  state.selected = id
+  await nextTick()
+  requestAnimationFrame(() => revealFrame(id))
+}
+
 export async function init() {
   try {
     state.info = await api.info()
-    await refreshList()
+    await Promise.all([refreshList(), refreshOutline()])
     const fromHash = decodeURIComponent(location.hash.replace(/^#\/?/, ''))
     const first = state.canvases.includes(fromHash) ? fromHash : (state.canvases[0] ?? null)
     await openCanvas(first)
@@ -179,6 +246,7 @@ export async function init() {
     })
     subscribe((path) => {
       void refreshList()
+      void refreshOutline()
       if (path === state.current) void loadCanvas(path).catch(fail)
     })
   } catch (e) {
@@ -197,7 +265,7 @@ export async function createCanvas(path: string) {
   if (!isValidCanvasPath(path)) return fail('Canvas names may use letters, digits, spaces, "-", "_" and "." (use "/" for folders).')
   try {
     await api.create(path)
-    await refreshList()
+    await Promise.all([refreshList(), refreshOutline()])
     await openCanvas(path)
   } catch (e) {
     fail(e)
@@ -209,7 +277,8 @@ export async function renameCanvas(from: string, to: string) {
   if (!isValidCanvasPath(to)) return fail('Invalid canvas name.')
   try {
     await api.rename(from, to)
-    await refreshList()
+    if (expanded.delete(from)) (expanded.add(to), saveExpanded())
+    await Promise.all([refreshList(), refreshOutline()])
     if (state.current === from) {
       state.current = to
       history.replaceState(null, '', `#/${to}`)
@@ -222,7 +291,8 @@ export async function renameCanvas(from: string, to: string) {
 export async function deleteCanvas(path: string) {
   try {
     await api.remove(path)
-    await refreshList()
+    if (expanded.delete(path)) saveExpanded()
+    await Promise.all([refreshList(), refreshOutline()])
     if (state.current === path) await openCanvas(state.canvases[0] ?? null)
   } catch (e) {
     fail(e)

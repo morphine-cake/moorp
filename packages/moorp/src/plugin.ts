@@ -112,6 +112,7 @@ startPreview({
         const p = url.searchParams.get('path')
         if (route === '/api/info' && method === 'GET') return send(res, 200, { root: path.basename(root), adapter, hasPreviewSetup: !!previewSetup() })
         if (route === '/api/canvases' && method === 'GET') return send(res, 200, { canvases: store.list() })
+        if (route === '/api/outline' && method === 'GET') return send(res, 200, { outline: store.outline() })
         if (route === '/api/frame-check' && method === 'GET') {
           const ownOrigin = `http://${req.headers.host}`
           return send(res, 200, await checkFrame(url.searchParams.get('url') ?? '', ownOrigin))

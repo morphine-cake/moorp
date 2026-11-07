@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtempSync, mkdirSync, readdirSync, symlinkSync, existsSync } from 'node:fs'
+import { mkdtempSync, mkdirSync, readdirSync, symlinkSync, existsSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { createCanvasStore } from './canvas-store.ts'
@@ -76,4 +76,25 @@ test('folders left empty by delete or rename are removed, the root stays', () =>
   assert.equal(existsSync(path.join(s.dir, 'A')), false)
   s.remove('Two')
   assert.equal(existsSync(s.dir), true)
+})
+
+test('outline lists the frames of every valid canvas and skips broken files', () => {
+  const s = fresh()
+  s.create('A')
+  s.create('Docs/B')
+  s.write('A', {
+    version: 1,
+    frames: [
+      { id: 'frame-1', name: 'Card', type: 'design', source: null, x: 0, y: 0, width: 'hug', height: 'hug' },
+      { id: 'frame-2', name: 'Home', type: 'page', url: '/', source: null, x: 0, y: 0, width: 375, height: 640 },
+    ],
+  })
+  writeFileSync(path.join(s.dir, 'Broken.canvas.json'), '{ nope')
+  assert.deepEqual(s.outline(), {
+    A: [
+      { id: 'frame-1', name: 'Card', type: 'design' },
+      { id: 'frame-2', name: 'Home', type: 'page' },
+    ],
+    'Docs/B': [],
+  })
 })
