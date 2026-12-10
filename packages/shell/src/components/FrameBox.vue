@@ -2,9 +2,9 @@
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { PROTOCOL, isProtocolMessage, type Frame } from '@moorp/core'
 import { api, checkFrame } from '../api'
-import { beginGesture, commit, copyFrame, duplicateInPlace, openFrameSource, patchFrame, removeFrame, runAction, state } from '../store'
+import { beginGesture, commit, copyFrame, duplicateInPlace, openFrameInTab, openFrameSource, patchFrame, removeFrame, runAction, state } from '../store'
 import { matchShortcut } from '../shortcuts.ts'
-import { Copy, ExternalLink, Trash2 } from 'lucide-vue-next'
+import { Copy, ExternalLink, SquareArrowOutUpRight, Trash2 } from 'lucide-vue-next'
 import Button from '@/components/ui/Button.vue'
 import Input from '@/components/ui/Input.vue'
 import Tooltip from '@/components/ui/Tooltip.vue'
@@ -43,19 +43,18 @@ const previewError = ref('')
 
 function init() {
   const f = props.frame
-  if (isDesign.value && f.source) {
-    iframe.value?.contentWindow?.postMessage(
-      { protocol: PROTOCOL, type: 'init', frameId: f.id, source: plain(f.source), scenario: f.scenario, hug: hugW.value || hugH.value, presentation: plain(f.presentation), props: plain(f.props) },
-      '*',
-    )
-  }
+  if (blank.value || !isDesign.value || !f.source) return
+  iframe.value?.contentWindow?.postMessage(
+    { protocol: PROTOCOL, type: 'init', frameId: f.id, source: plain(f.source), scenario: f.scenario, hug: hugW.value || hugH.value, presentation: plain(f.presentation), props: plain(f.props) },
+    '*',
+  )
 }
 
 // Presentation and props change in place: the component is updated, not remounted.
 watch(
   () => [props.frame.presentation, props.frame.props],
   () => {
-    if (isDesign.value && props.frame.source) {
+    if (isDesign.value && !blank.value) {
       iframe.value?.contentWindow?.postMessage(
         { protocol: PROTOCOL, type: 'update', frameId: props.frame.id, presentation: plain(props.frame.presentation), props: plain(props.frame.props) },
         '*',
@@ -93,6 +92,9 @@ function onMessage(e: MessageEvent) {
     // A shortcut pressed while a component had focus: handle it exactly like one pressed in the shell.
     const action = matchShortcut(m)
     if (action) runAction(action)
+  } else if (m.type === 'space') {
+    // Space pressed while a component had focus: the hand tool still works.
+    state.spaceDown = m.down
   } else if (m.type === 'zoom') {
     // Iframe coordinates -> screen coordinates: offset by the iframe's rect plus the canvas scale.
     const r = iframe.value!.getBoundingClientRect()
@@ -132,6 +134,8 @@ function drag(e: PointerEvent, onMove: (total: { x: number; y: number }, ev: Poi
 }
 
 function startMove(e: PointerEvent) {
+  // Space held is the hand tool: let the press reach the canvas, which pans, instead of also moving the frame.
+  if (state.spaceDown) return
   state.selected = props.frame.id
   const { x: startX, y: startY, id } = props.frame
   drag(
@@ -148,6 +152,8 @@ function startMove(e: PointerEvent) {
 }
 
 function startResize(e: PointerEvent, axis: 'x' | 'y' | 'xy') {
+  if (state.spaceDown) return
+  e.stopPropagation()
   state.selected = props.frame.id
   // Resizing a hug frame turns that dimension into a fixed one, starting from the size it has now.
   const w0 = width.value
@@ -226,6 +232,9 @@ function finishRename(apply: boolean) {
         <Tooltip v-if="frame.source" text="Open source in editor">
           <Button variant="ghost" size="icon-sm" :class="barButton" aria-label="Open source in editor" @click="openFrameSource(frame.id)"><ExternalLink /></Button>
         </Tooltip>
+        <Tooltip v-if="isDesign && !blank" text="Open in a new tab">
+          <Button variant="ghost" size="icon-sm" :class="barButton" aria-label="Open in a new tab" @click="openFrameInTab(frame.id)"><SquareArrowOutUpRight /></Button>
+        </Tooltip>
         <Tooltip text="Duplicate" shortcut="⌘D">
           <Button variant="ghost" size="icon-sm" :class="barButton" aria-label="Duplicate frame (source files are not copied)" @click="copyFrame(frame.id)"><Copy /></Button>
         </Tooltip>
@@ -241,16 +250,16 @@ function finishRename(apply: boolean) {
         ref="iframe"
         :src="src"
         :data-frame-id="frame.id"
-        :style="{ background: frame.type === 'page' ? '#fff' : 'transparent' }"
+        :style="{ background: isDesign ? 'transparent' : '#fff' }"
         @load="init"
       />
       <div v-if="blank" class="overlay muted">No source bound. Set one in the properties panel.</div>
       <div v-if="blocked" class="overlay error">{{ blocked }}</div>
       <div v-else-if="previewError" class="overlay error">{{ previewError }}</div>
       <template v-if="selected">
-        <div class="handle r" @pointerdown.stop="startResize($event, 'x')" />
-        <div class="handle b" @pointerdown.stop="startResize($event, 'y')" />
-        <div class="handle c" @pointerdown.stop="startResize($event, 'xy')" />
+        <div class="handle r" @pointerdown="startResize($event, 'x')" />
+        <div class="handle b" @pointerdown="startResize($event, 'y')" />
+        <div class="handle c" @pointerdown="startResize($event, 'xy')" />
       </template>
     </div>
   </div>

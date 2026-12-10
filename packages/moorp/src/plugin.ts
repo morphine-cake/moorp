@@ -5,6 +5,8 @@ import { createRequire } from 'node:module'
 import path from 'node:path'
 import type { Plugin } from 'vite'
 import { createCanvasStore } from './canvas-store.ts'
+import { createDataStore } from './data-store.ts'
+import { createPrototypeStore } from './prototype-store.ts'
 import { checkFrame } from './frame-check.ts'
 import { HttpError, assertSameOrigin, assertSameOriginJson, readJson, send } from './http.ts'
 import { openInEditor } from './open-source.ts'
@@ -41,6 +43,16 @@ function shellDir(): string | null {
   }
 }
 
+/** Whether the project can import `name` (an optional peer, such as vue-router for prototype frames). */
+function hasPackage(root: string, name: string): boolean {
+  try {
+    createRequire(path.join(root, 'package.json')).resolve(`${name}/package.json`)
+    return true
+  } catch {
+    return false
+  }
+}
+
 /** Vite plugin: serves the Moorp shell at /__moorp/, the canvas API, and the per-frame preview entry. */
 export function moorp(options: MoorpOptions = {}): Plugin {
   const adapter = options.adapter ?? '@moorp/vue'
@@ -59,12 +71,14 @@ export function moorp(options: MoorpOptions = {}): Plugin {
     load(id) {
       if (id !== '\0' + PREVIEW_ID) return
       const setup = previewSetup()
+      const router = hasPackage(root, 'vue-router')
       return `import { startPreview } from ${JSON.stringify(adapter)}
 ${setup ? `import { setup } from ${JSON.stringify('/' + path.relative(root, setup).split(path.sep).join('/'))}` : 'const setup = undefined'}
 
 startPreview({
   root: document.getElementById('root'),
   setup,
+  ${router ? "loadRouter: () => import('vue-router')," : ''}
   async load(file, exportName = 'default') {
     // Dev-server URL import: no glob, so adding a component file does not invalidate this module.
     const mod = await import(/* @vite-ignore */ '/' + file)
@@ -77,12 +91,19 @@ startPreview({
     },
     configureServer(server) {
       const store = createCanvasStore(root)
+      const data = createDataStore(root)
+      const prototypes = createPrototypeStore(root)
       const sse = new Set<ServerResponse>()
 
-      server.watcher.add(store.dir)
+      server.watcher.add([store.dir, data.dir, prototypes.dir])
+      const emit = (event: object) => sse.forEach((c) => c.write(`data: ${JSON.stringify(event)}\n\n`))
       const changed = (file: string) => {
         const p = store.pathOf(file)
-        if (p) for (const c of sse) c.write(`data: ${JSON.stringify({ type: 'canvas', path: p })}\n\n`)
+        if (p) emit({ type: 'canvas', path: p })
+        const name = data.nameOf(file)
+        if (name) emit({ type: 'data', path: name })
+        const proto = prototypes.nameOf(file)
+        if (proto) emit({ type: 'prototype', path: proto })
       }
       server.watcher.on('add', changed).on('change', changed).on('unlink', changed)
       const heartbeat = setInterval(() => sse.forEach((c) => c.write(': keep-alive\n\n')), 25_000)
@@ -135,6 +156,34 @@ startPreview({
             else store.create(p as string)
             return send(res, 200, { ok: true })
           }
+        }
+        if (route === '/api/data/tables' && method === 'GET') return send(res, 200, { tables: data.list() })
+        if (route === '/api/data') {
+          if (method === 'GET') return send(res, 200, data.read(p as string))
+          if (method === 'DELETE') return (assertSameOrigin(req), data.remove(p as string), send(res, 200, { ok: true }))
+          if (method === 'PUT' || method === 'POST') {
+            assertSameOriginJson(req)
+            if (method === 'PUT') data.write(p as string, await readJson(req))
+            else data.create(p as string)
+            return send(res, 200, { ok: true })
+          }
+        }
+        if (route === '/api/prototypes' && method === 'GET') return send(res, 200, { prototypes: prototypes.list() })
+        if (route === '/api/prototype') {
+          if (method === 'GET') return send(res, 200, prototypes.read(p as string))
+          if (method === 'DELETE') return (assertSameOrigin(req), prototypes.remove(p as string), send(res, 200, { ok: true }))
+          if (method === 'PUT' || method === 'POST') {
+            assertSameOriginJson(req)
+            if (method === 'PUT') prototypes.write(p as string, await readJson(req))
+            else prototypes.create(p as string)
+            return send(res, 200, { ok: true })
+          }
+        }
+        if (route === '/api/prototype/rename' && method === 'POST') {
+          assertSameOriginJson(req)
+          const body = (await readJson(req)) as { from?: string; to?: string } | null
+          prototypes.rename(body?.from as string, body?.to as string)
+          return send(res, 200, { ok: true })
         }
         if (route === '/api/canvas/rename' && method === 'POST') {
           assertSameOriginJson(req)

@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import type { Presentation } from '@moorp/core'
-import { AlignHorizontalJustifyCenter, AlignHorizontalJustifyEnd, AlignHorizontalJustifyStart, AlignVerticalJustifyCenter, AlignVerticalJustifyEnd, AlignVerticalJustifyStart, Copy, ExternalLink, Focus, Trash2 } from 'lucide-vue-next'
-import { copyFrame, deleteCanvas, fitFrames, openFrameSource, patchFrame, removeFrame, resetView, selectedFrame as frame, state } from '../store'
+import { AlignHorizontalJustifyCenter, AlignHorizontalJustifyEnd, AlignHorizontalJustifyStart, AlignVerticalJustifyCenter, AlignVerticalJustifyEnd, AlignVerticalJustifyStart, Copy, ExternalLink, Focus, SquareArrowOutUpRight, Trash2 } from 'lucide-vue-next'
+import { copyFrame, deleteCanvas, fitFrames, openFrameInTab, openFrameSource, patchFrame, removeFrame, resetView, selectedFrame as frame, state } from '../store'
 import PanelSection from './PanelSection.vue'
 import PropRow from './PropRow.vue'
 import Badge from '@/components/ui/Badge.vue'
@@ -16,6 +16,7 @@ import Textarea from '@/components/ui/Textarea.vue'
 import Tooltip from '@/components/ui/Tooltip.vue'
 
 const isDesign = computed(() => frame.value?.type === 'design')
+const badge = computed(() => (isDesign.value ? 'indigo' : 'teal'))
 
 // Device sizes for page frames.
 const devices = [
@@ -141,6 +142,9 @@ const shortcuts: [string, string[]][] = [
             <Tooltip v-if="frame.source" text="Open source in editor">
               <Button variant="ghost" size="icon-sm" aria-label="Open source in editor" @click="openFrameSource(id())"><ExternalLink /></Button>
             </Tooltip>
+              <Tooltip v-if="isDesign && frame.source" text="Open in a new tab">
+              <Button variant="ghost" size="icon-sm" aria-label="Open in a new tab" @click="openFrameInTab(id())"><SquareArrowOutUpRight /></Button>
+            </Tooltip>
             <Tooltip text="Duplicate" shortcut="⌘D">
               <Button variant="ghost" size="icon-sm" aria-label="Duplicate frame (source files are not copied)" @click="copyFrame(id())"><Copy /></Button>
             </Tooltip>
@@ -159,7 +163,7 @@ const shortcuts: [string, string[]][] = [
           </div>
         </div>
         <div class="flex items-center gap-2">
-          <Badge :variant="isDesign ? 'indigo' : 'teal'">{{ frame.type }}</Badge>
+          <Badge :variant="badge">{{ frame.type }}</Badge>
           <span class="type-code-xs fg-ghost">{{ frame.id }}</span>
         </div>
       </header>

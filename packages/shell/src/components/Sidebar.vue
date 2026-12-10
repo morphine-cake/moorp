@@ -1,11 +1,14 @@
 <script setup lang="ts">
 import { computed, nextTick, reactive, ref } from 'vue'
-import { ChevronDown, ChevronRight, Frame, LayoutGrid, Monitor, Plus } from 'lucide-vue-next'
+import { AppWindow, ChevronDown, ChevronRight, Frame, LayoutGrid, Monitor, Plus, Table2 } from 'lucide-vue-next'
 import { createCanvas, expanded, framesOf, openCanvas, patchFrame, renameCanvas, selectFrameFromList, state, toggleExpanded } from '../store'
+import type { FrameType } from '@moorp/core'
 import Button from '@/components/ui/Button.vue'
 import Input from '@/components/ui/Input.vue'
 import ThemeToggle from '@/components/ui/ThemeToggle.vue'
 import Tooltip from '@/components/ui/Tooltip.vue'
+import ModeMenu from './ModeMenu.vue'
+import { createPrototype, createTable, openPrototype, openTable, ws } from '../workspace'
 
 type Node = { name: string; path: string; canvas: boolean; children: Node[] }
 
@@ -41,7 +44,7 @@ const tree = computed<Node[]>(() => {
 type Row =
   | { kind: 'folder'; key: string; name: string; path: string; depth: number }
   | { kind: 'canvas'; key: string; name: string; path: string; depth: number; count: number; open: boolean }
-  | { kind: 'frame'; key: string; name: string; id: string; canvasPath: string; type: 'design' | 'page'; depth: number }
+  | { kind: 'frame'; key: string; name: string; id: string; canvasPath: string; type: FrameType; depth: number }
 type FrameRow = Extract<Row, { kind: 'frame' }>
 
 const rows = computed<Row[]>(() => {
@@ -79,6 +82,30 @@ function focusInput() {
   const el = (Array.isArray(input.value) ? input.value[0] : input.value)?.$el
   el?.focus()
   el?.select()
+}
+
+// The data workspace's "new table" editor.
+const newTable = ref<string | null>(null)
+async function startNewTable() {
+  newTable.value = 'table'
+  await nextTick()
+  focusInput()
+}
+async function finishNewTable(apply: boolean) {
+  const name = newTable.value?.trim()
+  newTable.value = null
+  if (apply && name) await createTable(name)
+}
+const newPrototype = ref<string | null>(null)
+async function startNewPrototype() {
+  newPrototype.value = 'App'
+  await nextTick()
+  focusInput()
+}
+async function finishNewPrototype(apply: boolean) {
+  const name = newPrototype.value?.trim()
+  newPrototype.value = null
+  if (apply && name) await createPrototype(name)
 }
 
 async function startNew(folder = '') {
@@ -124,16 +151,60 @@ async function finish(apply: boolean, fromBlur = false) {
 <template>
   <aside class="sidebar bg-base flex min-w-0 flex-col overflow-hidden border-r">
     <header class="flex items-center justify-between gap-2 border-b p-3">
-      <div class="flex min-w-0 items-center gap-2">
-        <span class="bg-brand fg-brand-on grid size-6 shrink-0 place-items-center rounded-md"><Frame class="size-3.5" /></span>
-        <span class="type-heading-4 truncate" :title="state.info?.root">{{ state.info?.root ?? 'Moorp' }}</span>
-      </div>
-      <Tooltip text="New canvas">
+      <ModeMenu />
+      <Tooltip v-if="ws.mode === 'design'" text="New canvas">
         <Button size="icon-sm" aria-label="New canvas" @click="startNew()"><Plus /></Button>
+      </Tooltip>
+      <Tooltip v-else-if="ws.mode === 'prototype'" text="New prototype">
+        <Button size="icon-sm" aria-label="New prototype" @click="startNewPrototype()"><Plus /></Button>
+      </Tooltip>
+      <Tooltip v-else-if="ws.mode === 'data'" text="New table">
+        <Button size="icon-sm" aria-label="New table" @click="startNewTable()"><Plus /></Button>
       </Tooltip>
     </header>
 
-    <ul class="flex-1 space-y-0.5 overflow-auto p-2" role="tree">
+    <!-- Prototype workspace: the prototypes in .visual-canvas/prototypes. -->
+    <ul v-if="ws.mode === 'prototype'" class="flex-1 space-y-0.5 overflow-auto p-2" role="listbox" aria-label="Prototypes">
+      <li v-if="newPrototype !== null" class="px-1">
+        <Input ref="input" v-model="newPrototype" class="h-7" aria-label="New prototype name" @keydown.enter="finishNewPrototype(true)" @keydown.esc="finishNewPrototype(false)" @blur="finishNewPrototype(false)" />
+      </li>
+      <li
+        v-for="name in ws.prototypes"
+        :key="name"
+        class="flex h-8 cursor-pointer items-center gap-2 rounded-lg px-2 transition-colors select-none"
+        :class="ws.prototype === name ? selectedLook : quietLook"
+        role="option"
+        :aria-selected="ws.prototype === name"
+        @click="openPrototype(name)"
+      >
+        <AppWindow class="size-4 shrink-0" />
+        <span class="type-body-m min-w-0 truncate">{{ name }}</span>
+      </li>
+      <li v-if="!ws.prototypes.length && newPrototype === null" class="type-body-s fg-ghost px-2 py-1">No prototypes yet. Design your screens, then ask Claude Code or Codex to “make a prototype”, or add one with +.</li>
+    </ul>
+
+    <!-- Data workspace: the mock data tables. -->
+    <ul v-else-if="ws.mode === 'data'" class="flex-1 space-y-0.5 overflow-auto p-2" role="listbox" aria-label="Tables">
+      <li v-if="newTable !== null" class="px-1">
+        <Input ref="input" v-model="newTable" class="h-7" aria-label="New table name" @keydown.enter="finishNewTable(true)" @keydown.esc="finishNewTable(false)" @blur="finishNewTable(false)" />
+      </li>
+      <li
+        v-for="t in ws.tables"
+        :key="t.name"
+        class="flex h-8 cursor-pointer items-center gap-2 rounded-lg px-2 transition-colors select-none"
+        :class="ws.table === t.name ? selectedLook : quietLook"
+        role="option"
+        :aria-selected="ws.table === t.name"
+        @click="openTable(t.name)"
+      >
+        <Table2 class="size-4 shrink-0" />
+        <span class="type-body-m min-w-0 truncate">{{ t.name }}</span>
+        <span class="type-body-xs fg-ghost ml-auto shrink-0 tabular-nums">{{ t.rows }}</span>
+      </li>
+      <li v-if="!ws.tables.length && newTable === null" class="type-body-s fg-ghost px-2 py-1">No tables yet. Add one with +, or put a JSON array in .visual-canvas/data/.</li>
+    </ul>
+
+    <ul v-else class="flex-1 space-y-0.5 overflow-auto p-2" role="tree">
       <li v-if="editing?.kind === 'new' && !editing.folder" class="px-1">
         <Input ref="input" v-model="draft" class="h-7" @keydown.enter="finish(true)" @keydown.esc="finish(false)" @blur="finish(true, true)" />
       </li>
@@ -228,7 +299,7 @@ async function finish(apply: boolean, fromBlur = false) {
     </ul>
 
     <footer class="flex items-center justify-between gap-2 border-t p-2 pl-3">
-      <span class="type-body-xs fg-ghost">Double-click a canvas or frame to rename it.</span>
+      <span class="type-body-xs fg-ghost truncate" :title="state.info?.root">{{ ws.mode === 'design' ? 'Double-click a canvas or frame to rename it.' : state.info?.root }}</span>
       <ThemeToggle />
     </footer>
   </aside>

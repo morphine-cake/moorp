@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { mkdtempSync, mkdirSync, writeFileSync, symlinkSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import { resolveSourcePath } from './open-source.ts'
+import { editorCandidates, resolveSourcePath } from './open-source.ts'
 
 const base = mkdtempSync(path.join(tmpdir(), 'moorp-'))
 const root = path.join(base, 'project')
@@ -25,3 +25,12 @@ test('node_modules is refused', () => assert.equal(status('node_modules/x/i.js')
 test('unlisted extension is refused', () => assert.equal(status('src/notes.txt'), 403))
 test('missing file is 404', () => assert.equal(status('src/nope.vue'), 404))
 test('bad input is 400', () => { assert.equal(status(''), 400); assert.equal(status(42), 400); assert.equal(status('src/A.vue\0.txt'), 400) })
+
+test('editor candidates: MOORP_EDITOR alone, else CLIs then apps', () => {
+  assert.deepEqual(editorCandidates('darwin', { MOORP_EDITOR: 'zed -n' }), [['zed', '-n']])
+  const mac = editorCandidates('darwin', {})
+  assert.deepEqual(mac[0], ['code'])
+  assert.ok(mac.some((c) => c.join(' ') === 'open -a Visual Studio Code'))
+  assert.deepEqual(mac.at(-1), ['open'])
+  assert.deepEqual(editorCandidates('linux', {}).at(-1), ['xdg-open'])
+})

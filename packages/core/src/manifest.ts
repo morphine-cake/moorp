@@ -2,6 +2,8 @@
 
 export type FrameType = 'page' | 'design'
 
+export const FRAME_TYPES: readonly FrameType[] = ['page', 'design']
+
 export type SourceRef = {
   file: string
   export?: string
@@ -26,7 +28,7 @@ export type Frame = {
   type: FrameType
   /** Null until Claude Code/Codex (or the user) binds a source. */
   source: SourceRef | null
-  /** For page frames, the URL or route to embed. */
+  /** For page frames, the URL or route to embed (a prototype: `/__moorp/preview.html?prototype=<name>`). */
   url?: string
   x: number
   y: number
@@ -74,7 +76,7 @@ export function validateCanvas(input: unknown): string[] {
     else if (seen.has(f.id)) errors.push(`${p}.id "${f.id}" is duplicated`)
     else seen.add(f.id)
     if (typeof f.name !== 'string') errors.push(`${p}.name must be a string`)
-    if (f.type !== 'page' && f.type !== 'design') errors.push(`${p}.type must be "page" or "design"`)
+    if (!FRAME_TYPES.includes(f.type as FrameType)) errors.push(`${p}.type must be "page" or "design"`)
     errors.push(...validatePresentation(f.presentation, `${p}.presentation`))
     if (f.scenario !== undefined && typeof f.scenario !== 'string') errors.push(`${p}.scenario must be a string`)
     if (f.props !== undefined && (typeof f.props !== 'object' || f.props === null || Array.isArray(f.props))) errors.push(`${p}.props must be an object`)
@@ -135,3 +137,4 @@ function validatePresentation(value: unknown, at: string): string[] {
   }
   return errors
 }
+

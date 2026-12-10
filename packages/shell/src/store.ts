@@ -1,6 +1,6 @@
 import { computed, nextTick, reactive, watch } from 'vue'
 import { duplicateFrame, isValidCanvasPath, nextFrameId, type Canvas, type Frame, type Presentation } from '@moorp/core'
-import { api, subscribe, type Info, type OutlineFrame } from './api'
+import { api, subscribe, type FileEvents, type Info, type OutlineFrame } from './api'
 import type { Action } from './shortcuts.ts'
 import { createUndoStack } from './undo.ts'
 
@@ -74,8 +74,8 @@ export function redo() {
 let lastSaved = ''
 let saveTimer: ReturnType<typeof setTimeout> | undefined
 let inflight = 0
-/** Bodies this tab wrote recently: their file-watcher echoes (which can arrive out of order) are ignored. */
-const recentlySaved = new Set<string>()
+/** Counts saves this tab has started. A read of the file that overlapped one may be older than what is on screen. */
+let saves = 0
 
 function scheduleSave() {
   clearTimeout(saveTimer)
@@ -90,15 +90,13 @@ async function save() {
   const body = JSON.stringify(state.canvas)
   if (body === lastSaved) return
   lastSaved = body
-  recentlySaved.add(body)
-  if (recentlySaved.size > 20) recentlySaved.delete(recentlySaved.values().next().value!)
+  saves++
   inflight++
   try {
     await api.save(state.current, state.canvas)
   } catch (e) {
     fail(`Could not save: ${e instanceof Error ? e.message : e}`)
     lastSaved = ''
-    recentlySaved.clear()
     inflight--
     await loadCanvas(state.current)
     return
@@ -114,7 +112,10 @@ export function commit() {
 }
 
 async function loadCanvas(path: string) {
+  const savesBefore = saves
   const { canvas, errors } = await api.get(path)
+  // Another canvas was opened while this one loaded.
+  if (path !== state.current) return
   if (errors.length || !canvas) {
     // Keep the last valid layout on screen and say what is wrong with the file.
     state.error = `${path}.canvas.json is invalid, showing the last valid layout: ${errors.join('; ')}`
@@ -122,9 +123,11 @@ async function loadCanvas(path: string) {
   }
   const incoming = JSON.stringify(canvas)
   if (state.error.includes('is invalid')) state.error = ''
-  if (incoming === lastSaved || incoming === JSON.stringify(state.canvas) || recentlySaved.has(incoming)) return
-  // Local edits that are not on disk yet win: an older echo must not overwrite them.
-  if (state.dragging || saveTimer !== undefined || inflight > 0) return
+  if (incoming === lastSaved || incoming === JSON.stringify(state.canvas)) return
+  // Local edits that are not on disk yet win. A read that overlapped one of our saves may predate it: skip it, the
+  // save's own file-change event reads the file again. Anything else is a real outside change (another tool, a git
+  // checkout), even when it matches a layout this tab saved earlier, so it is shown.
+  if (state.dragging || saveTimer !== undefined || inflight > 0 || saves !== savesBefore) return
   lastSaved = incoming
   state.canvas = canvas
   undoStack.clear()
@@ -232,10 +235,12 @@ export async function selectFrameFromList(path: string, id: string) {
   requestAnimationFrame(() => revealFrame(id))
 }
 
-export async function init() {
+/** `on`: a mock data table or a prototype changed on disk (the other workspaces reload it). */
+export async function init(on: FileEvents = {}) {
   try {
     state.info = await api.info()
     await Promise.all([refreshList(), refreshOutline()])
+    // `#prototype?…` and `#data?…` belong to the other workspaces (workspace.ts); they open the first canvas here.
     const fromHash = decodeURIComponent(location.hash.replace(/^#\/?/, ''))
     const first = state.canvases.includes(fromHash) ? fromHash : (state.canvases[0] ?? null)
     await openCanvas(first)
@@ -248,7 +253,7 @@ export async function init() {
       void refreshList()
       void refreshOutline()
       if (path === state.current) void loadCanvas(path).catch(fail)
-    })
+    }, on)
   } catch (e) {
     fail(e)
   }
@@ -360,7 +365,33 @@ export function patchFrame(id: string, patch: Partial<Omit<Frame, 'id' | 'presen
 /** Open a frame's bound source file in the editor (the panel and the frame bar both use this). */
 export async function openFrameSource(id: string) {
   const file = state.canvas?.frames.find((f) => f.id === id)?.source?.file
-  if (!file) return
+  if (file) await openSourceFile(file)
+}
+
+/** Page frames running a prototype (desktop and mobile), added to the open canvas, to see it next to the designs. */
+export function addPrototypeFrames(name: string) {
+  const url = `/__moorp/preview.html?${new URLSearchParams({ prototype: name })}`
+  mutate((c) => {
+    const { w, h } = state.viewport
+    const { tx, ty, s } = state.view
+    const x = Math.round((w / 2 - tx) / s - 700)
+    const y = Math.round((h / 2 - ty) / s - 400)
+    const desktop: Frame = { id: nextFrameId(c), name: `${name} · desktop`, type: 'page', source: null, url, x, y, width: 1280, height: 800 }
+    c.frames.push(desktop)
+    const mobile: Frame = { id: nextFrameId(c), name: `${name} · mobile`, type: 'page', source: null, url, x: x + 1340, y, width: 375, height: 800 }
+    c.frames.push(mobile)
+    state.selected = desktop.id
+  })
+}
+
+/** A design frame on its own in a new browser tab. */
+export function openFrameInTab(id: string) {
+  if (!state.current) return
+  const q = new URLSearchParams({ canvas: state.current, frame: id })
+  window.open(`/__moorp/preview.html?${q}`, '_blank', 'noopener')
+}
+
+export async function openSourceFile(file: string) {
   try {
     await api.openSource(file)
   } catch (e) {

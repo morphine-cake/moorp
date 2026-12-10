@@ -60,8 +60,8 @@ export function createCanvasStore(root: string) {
   }
 
   /** Every valid canvas with a short summary of its frames, for the sidebar's layer list. Invalid or unreadable files are left out. */
-  function outline(): Record<string, { id: string; name: string; type: 'design' | 'page' }[]> {
-    const out: Record<string, { id: string; name: string; type: 'design' | 'page' }[]> = {}
+  function outline(): Record<string, { id: string; name: string; type: Canvas['frames'][number]['type'] }[]> {
+    const out: Record<string, { id: string; name: string; type: Canvas['frames'][number]['type'] }[]> = {}
     for (const p of list()) {
       try {
         const { canvas, errors } = read(p)

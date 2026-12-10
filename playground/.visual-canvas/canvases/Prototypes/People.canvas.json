@@ -1,0 +1,56 @@
+{
+  "version": 1,
+  "frames": [
+    {
+      "id": "frame-1",
+      "name": "Directory",
+      "type": "design",
+      "source": {
+        "file": "src/pages/People.vue"
+      },
+      "x": 0,
+      "y": 0,
+      "width": 720,
+      "height": 640,
+      "presentation": {
+        "padding": 32,
+        "alignment": "start",
+        "verticalAlignment": "start"
+      }
+    },
+    {
+      "id": "frame-2",
+      "name": "New person dialog",
+      "type": "design",
+      "source": {
+        "file": "src/components/NewPersonDialog.vue"
+      },
+      "x": 780,
+      "y": 0,
+      "width": 560,
+      "height": 640
+    },
+    {
+      "id": "frame-3",
+      "name": "People · desktop",
+      "type": "page",
+      "source": null,
+      "url": "/__moorp/preview.html?prototype=People",
+      "x": 0,
+      "y": 720,
+      "width": 1024,
+      "height": 720
+    },
+    {
+      "id": "frame-4",
+      "name": "People · mobile",
+      "type": "page",
+      "source": null,
+      "url": "/__moorp/preview.html?prototype=People",
+      "x": 1080,
+      "y": 720,
+      "width": 375,
+      "height": 720
+    }
+  ]
+}

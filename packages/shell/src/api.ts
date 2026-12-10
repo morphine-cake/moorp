@@ -1,4 +1,4 @@
-import type { Canvas } from '@moorp/core'
+import type { Canvas, FrameType, Prototype, Row } from '@moorp/core'
 
 const BASE = '/__moorp/api'
 
@@ -17,7 +17,8 @@ const json = (method: string, body?: unknown): RequestInit => ({
 const q = (path: string) => `?path=${encodeURIComponent(path)}`
 
 export type Info = { root: string; adapter: string; hasPreviewSetup: boolean }
-export type OutlineFrame = { id: string; name: string; type: 'design' | 'page' }
+export type OutlineFrame = { id: string; name: string; type: FrameType }
+export type TableInfo = { name: string; rows: number }
 export type FrameCheck = { embeddable: boolean; reason: string; checked?: boolean }
 
 export const api = {
@@ -31,6 +32,17 @@ export const api = {
   create: (path: string) => request<{ ok: true }>('/canvas' + q(path), json('POST')),
   remove: (path: string) => request<{ ok: true }>('/canvas' + q(path), { method: 'DELETE' }),
   rename: (from: string, to: string) => request<{ ok: true }>('/canvas/rename', json('POST', { from, to })),
+  tables: () => request<{ tables: TableInfo[] }>('/data/tables').then((r) => r.tables),
+  table: (name: string) => request<{ rows: Row[] | null; errors: string[] }>('/data' + q(name)),
+  saveTable: (name: string, rows: Row[]) => request<{ ok: true }>('/data' + q(name), json('PUT', rows)),
+  createTable: (name: string) => request<{ ok: true }>('/data' + q(name), json('POST')),
+  removeTable: (name: string) => request<{ ok: true }>('/data' + q(name), { method: 'DELETE' }),
+  prototypes: () => request<{ prototypes: string[] }>('/prototypes').then((r) => r.prototypes),
+  prototype: (name: string) => request<{ prototype: Prototype | null; errors: string[] }>('/prototype' + q(name)),
+  savePrototype: (name: string, prototype: Prototype) => request<{ ok: true }>('/prototype' + q(name), json('PUT', prototype)),
+  createPrototype: (name: string) => request<{ ok: true }>('/prototype' + q(name), json('POST')),
+  removePrototype: (name: string) => request<{ ok: true }>('/prototype' + q(name), { method: 'DELETE' }),
+  renamePrototype: (from: string, to: string) => request<{ ok: true }>('/prototype/rename', json('POST', { from, to })),
   openSource: (file: string) => request<{ opened: string }>('/open-source', json('POST', { file })),
 }
 
@@ -45,12 +57,16 @@ export function checkFrame(url: string): Promise<FrameCheck> {
   return p
 }
 
-export function subscribe(onCanvas: (path: string) => void): () => void {
+export type FileEvents = { data?: (name: string) => void; prototype?: (name: string) => void }
+
+export function subscribe(onCanvas: (path: string) => void, on: FileEvents = {}): () => void {
   const es = new EventSource(BASE + '/events')
   es.onmessage = (e) => {
     try {
       const msg = JSON.parse(e.data) as { type: string; path: string }
       if (msg.type === 'canvas') onCanvas(msg.path)
+      else if (msg.type === 'data') on.data?.(msg.path)
+      else if (msg.type === 'prototype') on.prototype?.(msg.path)
     } catch {
       /* ignore malformed events */
     }
