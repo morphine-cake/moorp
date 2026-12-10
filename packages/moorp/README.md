@@ -2,14 +2,14 @@
 
 A local-first visual workspace for code-driven frontend design: an infinite canvas of live Page and Design frames, where code stays the source of truth.
 
-Alpha, for Vue 3 + Vite projects.
+For Vue 3 + Vite projects. Three workspaces: Design (a canvas of live components and pages), Prototype (your screens wired into a working app) and Data (mock data tables).
 
 ```bash
-npm i -D moorp@alpha @moorp/vue@alpha
-npx moorp init           # creates .visual-canvas/ with a preview.ts and a sample canvas
+npm i -D moorp @moorp/vue
+npx moorp init           # creates .visual-canvas/ with a preview.ts, a sample canvas and the prototyping guide
 npx moorp dev --port 5173  # starts your Vite dev server with the canvas at /__moorp/
 ```
 
-Use the `@alpha` tag; `moorp@latest` is a name-reservation placeholder. Import your global CSS in `.visual-canvas/preview.ts`.
+Import your global CSS in `.visual-canvas/preview.ts`. Prototypes need `vue-router` in your project. Moorp is `0.x`: a minor version may still change file formats.
 
 Repository, docs and issues: https://github.com/morphine-cake/moorp

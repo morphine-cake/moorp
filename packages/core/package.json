@@ -1,6 +1,6 @@
 {
   "name": "@moorp/core",
-  "version": "0.1.0-alpha.1",
+  "version": "0.2.0",
   "license": "MIT",
   "type": "module",
   "main": "./dist/index.js",
@@ -30,6 +30,6 @@
   },
   "publishConfig": {
     "access": "public",
-    "tag": "alpha"
+    "tag": "latest"
   }
 }

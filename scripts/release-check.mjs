@@ -68,7 +68,7 @@ for (const p of packages) {
   check(pkg.version === expected, `version ${pkg.version}`)
   check(pkg.license === 'MIT' && files.includes('package/LICENSE'), 'MIT license field and LICENSE file')
   check(!pkg.private, 'not private')
-  check(pkg.publishConfig?.access === 'public' && pkg.publishConfig?.tag === 'alpha', 'publishConfig: public, tag alpha')
+  check(pkg.publishConfig?.access === 'public' && pkg.publishConfig?.tag === 'latest', 'publishConfig: public, tag latest')
   check(!deps.includes('workspace:'), 'no workspace: protocol left in dependencies')
   check(files.includes(`package/${p.entry}`), `has ${p.entry}`)
   const stray = files.filter((f) => !/^package\/(dist\/|LICENSE$|README\.md$|package\.json$)/.test(f))
@@ -144,4 +144,4 @@ if (failures.length) {
 console.log(`All checks passed for ${expected}. Tarballs are in dist-release/.\n`)
 console.log(`Publish from ${root}, in this order (each asks for your 2FA):`)
 // `./` so npm reads a file path, not a GitHub owner/repo; --tag because publishConfig.tag is ignored for tarballs.
-for (const p of packages) console.log(`  npm publish ./${path.relative(root, tarballs[p.name])} --tag alpha`)
+for (const p of packages) console.log(`  npm publish ./${path.relative(root, tarballs[p.name])} --tag latest`)
