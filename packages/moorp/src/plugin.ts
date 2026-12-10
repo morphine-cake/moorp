@@ -95,7 +95,10 @@ startPreview({
       const prototypes = createPrototypeStore(root)
       const sse = new Set<ServerResponse>()
 
-      server.watcher.add([store.dir, data.dir, prototypes.dir])
+      // The shell's own build: when it changes (working on Moorp itself), open shells reload.
+      const shellDist = shellDir()
+      const shellIndex = shellDist ? path.join(shellDist, 'index.html') : null
+      server.watcher.add([store.dir, data.dir, prototypes.dir, ...(shellIndex ? [shellIndex] : [])])
       const emit = (event: object) => sse.forEach((c) => c.write(`data: ${JSON.stringify(event)}\n\n`))
       const changed = (file: string) => {
         const p = store.pathOf(file)
@@ -104,6 +107,7 @@ startPreview({
         if (name) emit({ type: 'data', path: name })
         const proto = prototypes.nameOf(file)
         if (proto) emit({ type: 'prototype', path: proto })
+        if (file === shellIndex) emit({ type: 'shell', path: '' })
       }
       server.watcher.on('add', changed).on('change', changed).on('unlink', changed)
       const heartbeat = setInterval(() => sse.forEach((c) => c.write(': keep-alive\n\n')), 25_000)

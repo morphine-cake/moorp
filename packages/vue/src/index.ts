@@ -66,6 +66,8 @@ export function startPreview({ load, setup, root, loadRouter }: PreviewOptions):
   })
 
   let hug = false
+  /** Selected on the canvas: a wheel may scroll the component instead of panning. */
+  let active = false
   /** A prototype lays out like a web page (full width, document scroll) instead of centring one component. */
   let page = false
   let scenario: string | undefined
@@ -258,6 +260,8 @@ export function startPreview({ load, setup, root, loadRouter }: PreviewOptions):
       applyPresentation(msg.presentation)
       setProps(msg.props)
       void mount(msg.source.file, msg.source.export)
+    } else if (msg.type === 'active') {
+      active = msg.active
     } else if (msg.type === 'navigate') {
       navigate(msg.action, msg.path)
     } else if (msg.type === 'update') {
@@ -276,12 +280,27 @@ export function startPreview({ load, setup, root, loadRouter }: PreviewOptions):
       app?.unmount()
     }
   }
-  // Plain scrolling stays with the component; only pinch / ctrl+wheel is handed to the canvas.
+  // The canvas owns the wheel, as in Figma: pinch / ctrl+wheel zooms it and a plain wheel pans it. Only a selected
+  // (`active`) frame scrolls its own content, and only where there is something to scroll in that direction.
+  // The choice is made once per gesture, so a list scrolled to its end does not start panning mid-swipe.
+  let gesture: 'scroll' | 'pan' | null = null
+  let gestureEnd: ReturnType<typeof setTimeout> | undefined
   const onWheel = (e: WheelEvent) => {
-    if (!e.ctrlKey && !e.metaKey) return
+    if (e.ctrlKey || e.metaKey) {
+      e.preventDefault()
+      post({ type: 'zoom', deltaY: e.deltaY, clientX: e.clientX, clientY: e.clientY } as never)
+      return
+    }
+    gesture ??= active && canScroll(e.target, e.shiftKey && !e.deltaX ? e.deltaY : e.deltaX, e.shiftKey && !e.deltaX ? 0 : e.deltaY) ? 'scroll' : 'pan'
+    clearTimeout(gestureEnd)
+    gestureEnd = setTimeout(() => (gesture = null), 200)
+    if (gesture === 'scroll') return
     e.preventDefault()
-    post({ type: 'zoom', deltaY: e.deltaY, clientX: e.clientX, clientY: e.clientY } as never)
+    const sideways = e.shiftKey && !e.deltaX
+    post({ type: 'pan', deltaX: sideways ? e.deltaY : e.deltaX, deltaY: sideways ? 0 : e.deltaY, deltaMode: e.deltaMode } as never)
   }
+  // A press inside the frame selects it on the canvas (the component still gets the click).
+  const onPointerDown = () => post({ type: 'focus' } as never)
   // Canvas shortcuts must keep working after a click inside a component moves focus into this iframe.
   // Forward only keys a component is unlikely to need, and never while the user is typing.
   const onKey = (e: KeyboardEvent) => {
@@ -305,6 +324,7 @@ export function startPreview({ load, setup, root, loadRouter }: PreviewOptions):
   }
   window.addEventListener('message', onMessage)
   window.addEventListener('wheel', onWheel, { passive: false })
+  window.addEventListener('pointerdown', onPointerDown, true)
   window.addEventListener('keydown', onKey)
   const onKeyUp = (e: KeyboardEvent) => e.code === 'Space' && post({ type: 'space', down: false } as never)
   window.addEventListener('keyup', onKeyUp)
@@ -316,10 +336,27 @@ export function startPreview({ load, setup, root, loadRouter }: PreviewOptions):
     window.removeEventListener('blur', onBlur)
     window.removeEventListener('message', onMessage)
     window.removeEventListener('wheel', onWheel)
+    window.removeEventListener('pointerdown', onPointerDown, true)
     window.removeEventListener('keydown', onKey)
     observer.disconnect()
     app?.unmount()
   }
+}
+
+/** Whether something under `start` can scroll by (dx, dy): an overflow auto/scroll element, or the page, with room left. */
+function canScroll(start: EventTarget | null, dx: number, dy: number): boolean {
+  for (let el = start instanceof Element ? start : null; el; el = el.parentElement) {
+    const style = getComputedStyle(el)
+    const root = el === document.scrollingElement
+    const can = (overflow: string) => (root ? overflow !== 'hidden' && overflow !== 'clip' : overflow === 'auto' || overflow === 'scroll')
+    if (dy && el.scrollHeight > el.clientHeight + 1 && can(style.overflowY)) {
+      if (dy < 0 ? el.scrollTop > 0 : el.scrollTop + el.clientHeight < el.scrollHeight - 1) return true
+    }
+    if (dx && el.scrollWidth > el.clientWidth + 1 && can(style.overflowX)) {
+      if (dx < 0 ? el.scrollLeft > 0 : el.scrollLeft + el.clientWidth < el.scrollWidth - 1) return true
+    }
+  }
+  return false
 }
 
 export { useTable, resetTables } from './table.js'

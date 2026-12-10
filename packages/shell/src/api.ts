@@ -67,6 +67,8 @@ export function subscribe(onCanvas: (path: string) => void, on: FileEvents = {})
       if (msg.type === 'canvas') onCanvas(msg.path)
       else if (msg.type === 'data') on.data?.(msg.path)
       else if (msg.type === 'prototype') on.prototype?.(msg.path)
+      // The shell itself was rebuilt (working on Moorp): load the new build. The pause lets a pending save finish.
+      else if (msg.type === 'shell') setTimeout(() => location.reload(), 500)
     } catch {
       /* ignore malformed events */
     }
