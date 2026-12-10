@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "layout": {
+    "file": "src/app/AppLayout.vue"
+  },
+  "start": "/",
+  "routes": [
+    {
+      "path": "/",
+      "source": {
+        "file": "src/pages/OverviewPage.vue"
+      }
+    },
+    {
+      "path": "/invoices",
+      "source": {
+        "file": "src/pages/InvoicesPage.vue"
+      }
+    },
+    {
+      "path": "/invoices/:id",
+      "source": {
+        "file": "src/pages/InvoiceDetailPage.vue"
+      }
+    },
+    {
+      "path": "/settings",
+      "source": {
+        "file": "src/pages/SettingsPage.vue"
+      }
+    }
+  ]
+}

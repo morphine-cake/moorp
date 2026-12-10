@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import { ArrowRight, ExternalLink, LayoutGrid, Plus, Trash2, X } from 'lucide-vue-next'
-import { addPrototypeFrames, openSourceFile, state } from '../store'
-import { deletePrototype, setMode, updatePrototype, ws } from '../workspace'
+import { ArrowRight, ExternalLink, Plus, Trash2, X } from 'lucide-vue-next'
+import { openSourceFile } from '../store'
+import { deletePrototype, updatePrototype, ws } from '../workspace'
 import { navigatePrototype, prototypeRoute } from '../prototype'
 import PanelSection from './PanelSection.vue'
 import PropRow from './PropRow.vue'
@@ -53,13 +53,6 @@ function confirmDelete() {
   if (ws.prototype && confirm(`Delete the prototype "${ws.prototype}"? Its screens (your components) are kept.`)) void deletePrototype(ws.prototype)
 }
 
-/** Desktop and mobile page frames running this prototype, on the open canvas (next to the designs). */
-async function addToCanvas() {
-  if (!ws.prototype || !state.current) return
-  const name = ws.prototype
-  await setMode('design')
-  addPrototypeFrames(name)
-}
 </script>
 
 <template>
@@ -126,8 +119,6 @@ async function addToCanvas() {
       </template>
 
       <PanelSection>
-        <Button variant="secondary" size="sm" class="self-start text-xs" :disabled="!state.current" @click="addToCanvas"><LayoutGrid /> Show on canvas</Button>
-        <p class="text-[11px] leading-4 fg-ghost">Adds desktop and mobile page frames running this prototype to the open canvas.</p>
         <Button variant="destructive" size="sm" class="self-start text-xs" @click="confirmDelete"><Trash2 /> Delete prototype</Button>
       </PanelSection>
     </template>

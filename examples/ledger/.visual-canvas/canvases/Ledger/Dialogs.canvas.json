@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "frames": [
+    {
+      "id": "frame-1",
+      "name": "New invoice",
+      "type": "design",
+      "source": {
+        "file": "src/components/NewInvoiceDialog.vue"
+      },
+      "x": 0,
+      "y": 0,
+      "width": 720,
+      "height": 720
+    },
+    {
+      "id": "frame-2",
+      "name": "Record payment",
+      "type": "design",
+      "source": {
+        "file": "src/components/RecordPaymentDialog.vue"
+      },
+      "x": 780,
+      "y": 0,
+      "width": 720,
+      "height": 720,
+      "props": {
+        "invoice": "INV-1042",
+        "amount": 3720
+      }
+    }
+  ]
+}

@@ -368,22 +368,6 @@ export async function openFrameSource(id: string) {
   if (file) await openSourceFile(file)
 }
 
-/** Page frames running a prototype (desktop and mobile), added to the open canvas, to see it next to the designs. */
-export function addPrototypeFrames(name: string) {
-  const url = `/__moorp/preview.html?${new URLSearchParams({ prototype: name })}`
-  mutate((c) => {
-    const { w, h } = state.viewport
-    const { tx, ty, s } = state.view
-    const x = Math.round((w / 2 - tx) / s - 700)
-    const y = Math.round((h / 2 - ty) / s - 400)
-    const desktop: Frame = { id: nextFrameId(c), name: `${name} · desktop`, type: 'page', source: null, url, x, y, width: 1280, height: 800 }
-    c.frames.push(desktop)
-    const mobile: Frame = { id: nextFrameId(c), name: `${name} · mobile`, type: 'page', source: null, url, x: x + 1340, y, width: 375, height: 800 }
-    c.frames.push(mobile)
-    state.selected = desktop.id
-  })
-}
-
 /** A design frame on its own in a new browser tab. */
 export function openFrameInTab(id: string) {
   if (!state.current) return

@@ -28,7 +28,7 @@ export type Frame = {
   type: FrameType
   /** Null until Claude Code/Codex (or the user) binds a source. */
   source: SourceRef | null
-  /** For page frames, the URL or route to embed (a prototype: `/__moorp/preview.html?prototype=<name>`). */
+  /** For page frames, the URL or route to embed. */
   url?: string
   x: number
   y: number

@@ -29,28 +29,6 @@
       "y": 0,
       "width": 560,
       "height": 640
-    },
-    {
-      "id": "frame-3",
-      "name": "People · desktop",
-      "type": "page",
-      "source": null,
-      "url": "/__moorp/preview.html?prototype=People",
-      "x": 0,
-      "y": 720,
-      "width": 1024,
-      "height": 720
-    },
-    {
-      "id": "frame-4",
-      "name": "People · mobile",
-      "type": "page",
-      "source": null,
-      "url": "/__moorp/preview.html?prototype=People",
-      "x": 1080,
-      "y": 720,
-      "width": 375,
-      "height": 720
     }
   ]
 }
