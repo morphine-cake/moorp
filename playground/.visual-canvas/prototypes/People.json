@@ -1,0 +1,27 @@
+{
+  "version": 1,
+  "start": "/",
+  "routes": [
+    {
+      "path": "/",
+      "source": {
+        "file": "src/pages/Home.vue"
+      }
+    },
+    {
+      "path": "/people",
+      "source": {
+        "file": "src/pages/People.vue"
+      }
+    },
+    {
+      "path": "/people/:id",
+      "source": {
+        "file": "src/pages/Person.vue"
+      }
+    }
+  ],
+  "layout": {
+    "file": "src/app/AppLayout.vue"
+  }
+}

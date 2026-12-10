@@ -1,0 +1,30 @@
+[
+  {
+    "id": "ada",
+    "name": "Ada Lovelace",
+    "role": "Mathematician",
+    "born": 1815,
+    "featured": true
+  },
+  {
+    "id": "grace",
+    "name": "Grace Hopper",
+    "role": "Computer scientist",
+    "born": 1906,
+    "featured": true
+  },
+  {
+    "id": "alan",
+    "name": "Alan Turing",
+    "role": "Logician",
+    "born": 1912,
+    "featured": false
+  },
+  {
+    "id": "",
+    "name": "",
+    "role": "",
+    "born": 0,
+    "featured": false
+  }
+]

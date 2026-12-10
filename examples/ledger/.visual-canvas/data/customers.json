@@ -1,0 +1,58 @@
+[
+  {
+    "id": "northwind",
+    "name": "Northwind Traders",
+    "email": "billing@northwind.io",
+    "country": "United States",
+    "plan": "Enterprise"
+  },
+  {
+    "id": "acme",
+    "name": "Acme Robotics",
+    "email": "ap@acmerobotics.com",
+    "country": "Germany",
+    "plan": "Growth"
+  },
+  {
+    "id": "lumen",
+    "name": "Lumen Studio",
+    "email": "hello@lumen.studio",
+    "country": "Netherlands",
+    "plan": "Starter"
+  },
+  {
+    "id": "harbor",
+    "name": "Harbor & Co.",
+    "email": "finance@harbor.co",
+    "country": "United Kingdom",
+    "plan": "Growth"
+  },
+  {
+    "id": "kite",
+    "name": "Kite Labs",
+    "email": "accounts@kitelabs.dev",
+    "country": "Canada",
+    "plan": "Starter"
+  },
+  {
+    "id": "orbit",
+    "name": "Orbit Health",
+    "email": "payables@orbithealth.com",
+    "country": "United States",
+    "plan": "Enterprise"
+  },
+  {
+    "id": "fable",
+    "name": "Fable Coffee",
+    "email": "owner@fablecoffee.com",
+    "country": "Turkey",
+    "plan": "Starter"
+  },
+  {
+    "id": "vertex",
+    "name": "Vertex Logistics",
+    "email": "invoices@vertexlog.com",
+    "country": "France",
+    "plan": "Growth"
+  }
+]

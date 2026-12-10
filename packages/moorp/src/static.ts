@@ -32,6 +32,8 @@ export function serveStatic(dir: string, urlPath: string, req: IncomingMessage, 
   }
   res.statusCode = 200
   res.setHeader('Content-Type', TYPES[path.extname(file)] ?? 'application/octet-stream')
+  // index.html always asks again (it names the current build); the hashed assets never change.
+  res.setHeader('Cache-Control', path.extname(file) === '.html' ? 'no-cache' : /-[\w-]{8}\.\w+$/.test(file) ? 'public, max-age=31536000, immutable' : 'no-cache')
   if (req.method === 'HEAD') return void res.end(), true
   createReadStream(file).pipe(res)
   return true

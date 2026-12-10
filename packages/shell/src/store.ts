@@ -1,6 +1,6 @@
-import { computed, reactive, watch } from 'vue'
+import { computed, nextTick, reactive, watch } from 'vue'
 import { duplicateFrame, isValidCanvasPath, nextFrameId, type Canvas, type Frame, type Presentation } from '@moorp/core'
-import { api, subscribe, type Info } from './api'
+import { api, subscribe, type FileEvents, type Info, type OutlineFrame } from './api'
 import type { Action } from './shortcuts.ts'
 import { createUndoStack } from './undo.ts'
 
@@ -9,6 +9,8 @@ type View = { tx: number; ty: number; s: number }
 export const state = reactive({
   info: null as Info | null,
   canvases: [] as string[],
+  /** Frame names of every canvas (from the server), for the sidebar. The open canvas is read from `canvas` instead, so edits show at once. */
+  outline: {} as Record<string, OutlineFrame[]>,
   current: null as string | null,
   canvas: null as Canvas | null,
   selected: null as string | null,
@@ -72,8 +74,8 @@ export function redo() {
 let lastSaved = ''
 let saveTimer: ReturnType<typeof setTimeout> | undefined
 let inflight = 0
-/** Bodies this tab wrote recently: their file-watcher echoes (which can arrive out of order) are ignored. */
-const recentlySaved = new Set<string>()
+/** Counts saves this tab has started. A read of the file that overlapped one may be older than what is on screen. */
+let saves = 0
 
 function scheduleSave() {
   clearTimeout(saveTimer)
@@ -88,15 +90,13 @@ async function save() {
   const body = JSON.stringify(state.canvas)
   if (body === lastSaved) return
   lastSaved = body
-  recentlySaved.add(body)
-  if (recentlySaved.size > 20) recentlySaved.delete(recentlySaved.values().next().value!)
+  saves++
   inflight++
   try {
     await api.save(state.current, state.canvas)
   } catch (e) {
     fail(`Could not save: ${e instanceof Error ? e.message : e}`)
     lastSaved = ''
-    recentlySaved.clear()
     inflight--
     await loadCanvas(state.current)
     return
@@ -112,7 +112,10 @@ export function commit() {
 }
 
 async function loadCanvas(path: string) {
+  const savesBefore = saves
   const { canvas, errors } = await api.get(path)
+  // Another canvas was opened while this one loaded.
+  if (path !== state.current) return
   if (errors.length || !canvas) {
     // Keep the last valid layout on screen and say what is wrong with the file.
     state.error = `${path}.canvas.json is invalid, showing the last valid layout: ${errors.join('; ')}`
@@ -120,9 +123,11 @@ async function loadCanvas(path: string) {
   }
   const incoming = JSON.stringify(canvas)
   if (state.error.includes('is invalid')) state.error = ''
-  if (incoming === lastSaved || incoming === JSON.stringify(state.canvas) || recentlySaved.has(incoming)) return
-  // Local edits that are not on disk yet win: an older echo must not overwrite them.
-  if (state.dragging || saveTimer !== undefined || inflight > 0) return
+  if (incoming === lastSaved || incoming === JSON.stringify(state.canvas)) return
+  // Local edits that are not on disk yet win. A read that overlapped one of our saves may predate it: skip it, the
+  // save's own file-change event reads the file again. Anything else is a real outside change (another tool, a git
+  // checkout), even when it matches a layout this tab saved earlier, so it is shown.
+  if (state.dragging || saveTimer !== undefined || inflight > 0 || saves !== savesBefore) return
   lastSaved = incoming
   state.canvas = canvas
   undoStack.clear()
@@ -146,6 +151,10 @@ export async function openCanvas(path: string | null) {
   saveTimer = undefined
   await save()
   state.current = path
+  if (path) {
+    expanded.add(path)
+    saveExpanded()
+  }
   state.selected = null
   state.canvas = null
   lastSaved = ''
@@ -165,10 +174,73 @@ export async function refreshList() {
   state.canvases = await api.list()
 }
 
-export async function init() {
+export async function refreshOutline() {
+  try {
+    state.outline = await api.outline()
+  } catch {
+    /* the list just stays as it was */
+  }
+}
+
+// Which canvases show their frames in the sidebar (remembered). Opening a canvas expands it.
+const EXPANDED_KEY = 'moorp:expanded'
+export const expanded = reactive(new Set<string>((() => {
+  try {
+    return JSON.parse(localStorage.getItem(EXPANDED_KEY) ?? '[]') as string[]
+  } catch {
+    return []
+  }
+})()))
+function saveExpanded() {
+  try {
+    localStorage.setItem(EXPANDED_KEY, JSON.stringify([...expanded]))
+  } catch {
+    /* ignore */
+  }
+}
+export function toggleExpanded(path: string) {
+  expanded.has(path) ? expanded.delete(path) : expanded.add(path)
+  saveExpanded()
+}
+
+/** The frames to list under a canvas: live from the open canvas, the server's summary for the others. */
+export function framesOf(path: string): OutlineFrame[] {
+  if (path === state.current && state.canvas) return state.canvas.frames.map((f) => ({ id: f.id, name: f.name, type: f.type }))
+  return state.outline[path] ?? []
+}
+
+/** Bring a frame into view without changing the zoom: only moves the canvas when the frame is not (mostly) on screen. */
+export function revealFrame(id: string) {
+  const f = state.canvas?.frames.find((x) => x.id === id)
+  const el = document.querySelector<HTMLElement>(`.frame[data-id="${id}"] .body`)
+  if (!f) return
+  const { tx, ty, s } = state.view
+  const { w, h } = state.viewport
+  const fw = el?.offsetWidth ?? (typeof f.width === 'number' ? f.width : 240)
+  const fh = el?.offsetHeight ?? (typeof f.height === 'number' ? f.height : 120)
+  const left = f.x * s + tx
+  const top = f.y * s + ty
+  const margin = 24
+  const inside = left >= margin && top >= margin + 36 && left + fw * s <= w - margin && top + fh * s <= h - margin
+  if (inside) return
+  state.view.tx = w / 2 - (f.x + fw / 2) * s
+  state.view.ty = h / 2 - (f.y + fh / 2) * s
+}
+
+/** Click on a frame in the sidebar: open its canvas if needed, select the frame, and show it. */
+export async function selectFrameFromList(path: string, id: string) {
+  if (path !== state.current) await openCanvas(path)
+  state.selected = id
+  await nextTick()
+  requestAnimationFrame(() => revealFrame(id))
+}
+
+/** `on`: a mock data table or a prototype changed on disk (the other workspaces reload it). */
+export async function init(on: FileEvents = {}) {
   try {
     state.info = await api.info()
-    await refreshList()
+    await Promise.all([refreshList(), refreshOutline()])
+    // `#prototype?…` and `#data?…` belong to the other workspaces (workspace.ts); they open the first canvas here.
     const fromHash = decodeURIComponent(location.hash.replace(/^#\/?/, ''))
     const first = state.canvases.includes(fromHash) ? fromHash : (state.canvases[0] ?? null)
     await openCanvas(first)
@@ -179,8 +251,9 @@ export async function init() {
     })
     subscribe((path) => {
       void refreshList()
+      void refreshOutline()
       if (path === state.current) void loadCanvas(path).catch(fail)
-    })
+    }, on)
   } catch (e) {
     fail(e)
   }
@@ -197,7 +270,7 @@ export async function createCanvas(path: string) {
   if (!isValidCanvasPath(path)) return fail('Canvas names may use letters, digits, spaces, "-", "_" and "." (use "/" for folders).')
   try {
     await api.create(path)
-    await refreshList()
+    await Promise.all([refreshList(), refreshOutline()])
     await openCanvas(path)
   } catch (e) {
     fail(e)
@@ -209,7 +282,8 @@ export async function renameCanvas(from: string, to: string) {
   if (!isValidCanvasPath(to)) return fail('Invalid canvas name.')
   try {
     await api.rename(from, to)
-    await refreshList()
+    if (expanded.delete(from)) (expanded.add(to), saveExpanded())
+    await Promise.all([refreshList(), refreshOutline()])
     if (state.current === from) {
       state.current = to
       history.replaceState(null, '', `#/${to}`)
@@ -222,7 +296,8 @@ export async function renameCanvas(from: string, to: string) {
 export async function deleteCanvas(path: string) {
   try {
     await api.remove(path)
-    await refreshList()
+    if (expanded.delete(path)) saveExpanded()
+    await Promise.all([refreshList(), refreshOutline()])
     if (state.current === path) await openCanvas(state.canvases[0] ?? null)
   } catch (e) {
     fail(e)
@@ -290,7 +365,17 @@ export function patchFrame(id: string, patch: Partial<Omit<Frame, 'id' | 'presen
 /** Open a frame's bound source file in the editor (the panel and the frame bar both use this). */
 export async function openFrameSource(id: string) {
   const file = state.canvas?.frames.find((f) => f.id === id)?.source?.file
-  if (!file) return
+  if (file) await openSourceFile(file)
+}
+
+/** A design frame on its own in a new browser tab. */
+export function openFrameInTab(id: string) {
+  if (!state.current) return
+  const q = new URLSearchParams({ canvas: state.current, frame: id })
+  window.open(`/__moorp/preview.html?${q}`, '_blank', 'noopener')
+}
+
+export async function openSourceFile(file: string) {
   try {
     await api.openSource(file)
   } catch (e) {

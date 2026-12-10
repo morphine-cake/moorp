@@ -1,0 +1,14 @@
+[
+  {
+    "id": "workspace",
+    "company": "Studio Ledger",
+    "email": "billing@studioledger.com",
+    "address": "Kanaalstraat 12, Amsterdam",
+    "currency": "USD",
+    "terms": 30,
+    "footer": "Thank you for your business.",
+    "notifyPayment": true,
+    "remindOverdue": true,
+    "weeklySummary": false
+  }
+]

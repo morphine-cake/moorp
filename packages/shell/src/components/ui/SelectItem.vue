@@ -4,17 +4,18 @@ import { Check } from 'lucide-vue-next'
 import { cn } from '@/lib/cn'
 
 defineOptions({ inheritAttrs: false })
-const props = defineProps<SelectItemProps>()
+const props = withDefaults(defineProps<SelectItemProps & { size?: 'default' | 'sm' }>(), { size: 'default' })
 </script>
 
 <template>
   <!-- Copied from codeva's components/ui/select.tsx (SelectItem). -->
   <SelectItem
-    v-bind="{ ...$attrs, ...props, class: undefined }"
+    v-bind="{ ...$attrs, ...props, size: undefined, class: undefined }"
     data-slot="select-item"
     :class="
       cn(
-        'type-body-m relative flex w-full min-h-5 cursor-default items-center gap-2 rounded-lg py-1.5 pl-2 pr-8 outline-none select-none',
+        'relative flex w-full cursor-default items-center gap-2 rounded-lg pl-2 outline-none select-none',
+        size === 'sm' ? 'min-h-6 py-1 pr-7 text-xs leading-4' : 'type-body-m min-h-5 py-1.5 pr-8',
         'text-field-fg focus:bg-field-bg-hover data-[state=checked]:bg-field-bg-selected',
         'data-[disabled]:text-field-fg-ghost data-[disabled]:pointer-events-none',
         '[&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*=\'size-\'])]:size-4 [&_svg]:text-field-fg-subtle data-[state=checked]:[&_svg]:text-field-fg',

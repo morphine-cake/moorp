@@ -2,20 +2,22 @@
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { PROTOCOL, isProtocolMessage, type Frame } from '@moorp/core'
 import { api, checkFrame } from '../api'
-import { beginGesture, commit, copyFrame, duplicateInPlace, openFrameSource, patchFrame, removeFrame, runAction, state } from '../store'
+import { beginGesture, commit, copyFrame, duplicateInPlace, openFrameInTab, openFrameSource, patchFrame, removeFrame, runAction, state } from '../store'
 import { matchShortcut } from '../shortcuts.ts'
-import { Copy, ExternalLink, Trash2 } from 'lucide-vue-next'
+import { Copy, ExternalLink, SquareArrowOutUpRight, Trash2 } from 'lucide-vue-next'
 import Button from '@/components/ui/Button.vue'
 import Input from '@/components/ui/Input.vue'
 import Tooltip from '@/components/ui/Tooltip.vue'
 
 const props = defineProps<{ frame: Frame }>()
-const emit = defineEmits<{ zoom: [clientX: number, clientY: number, deltaY: number] }>()
+const emit = defineEmits<{ zoom: [clientX: number, clientY: number, deltaY: number]; pan: [deltaX: number, deltaY: number, deltaMode: number] }>()
 
 const iframe = ref<HTMLIFrameElement | null>(null)
 
 // Header bar colours: a soft grey in light mode, black in dark mode.
 const barButton = 'text-neutral-500 hover:bg-black/5 hover:text-neutral-900 dark:text-neutral-300 dark:hover:bg-white/10 dark:hover:text-white'
+/** On the selected frame's title, which is filled with the brand colour. */
+const selectedBarButton = 'text-white/80 hover:bg-white/15 hover:text-white dark:text-white/80 dark:hover:bg-white/15 dark:hover:text-white'
 
 /** postMessage needs structured-cloneable data, and Vue's reactive proxies are not. */
 const plain = <T,>(v: T): T => (v === undefined ? v : (JSON.parse(JSON.stringify(v)) as T))
@@ -43,19 +45,25 @@ const previewError = ref('')
 
 function init() {
   const f = props.frame
-  if (isDesign.value && f.source) {
-    iframe.value?.contentWindow?.postMessage(
-      { protocol: PROTOCOL, type: 'init', frameId: f.id, source: plain(f.source), scenario: f.scenario, hug: hugW.value || hugH.value, presentation: plain(f.presentation), props: plain(f.props) },
-      '*',
-    )
-  }
+  if (blank.value || !isDesign.value || !f.source) return
+  iframe.value?.contentWindow?.postMessage(
+    { protocol: PROTOCOL, type: 'init', frameId: f.id, source: plain(f.source), scenario: f.scenario, hug: hugW.value || hugH.value, presentation: plain(f.presentation), props: plain(f.props) },
+    '*',
+  )
+  sendActive()
 }
+
+/** Only the selected frame scrolls its content; the others hand the wheel to the canvas. */
+function sendActive() {
+  if (isDesign.value && !blank.value) iframe.value?.contentWindow?.postMessage({ protocol: PROTOCOL, type: 'active', frameId: props.frame.id, active: selected.value }, '*')
+}
+watch(selected, sendActive)
 
 // Presentation and props change in place: the component is updated, not remounted.
 watch(
   () => [props.frame.presentation, props.frame.props],
   () => {
-    if (isDesign.value && props.frame.source) {
+    if (isDesign.value && !blank.value) {
       iframe.value?.contentWindow?.postMessage(
         { protocol: PROTOCOL, type: 'update', frameId: props.frame.id, presentation: plain(props.frame.presentation), props: plain(props.frame.props) },
         '*',
@@ -89,10 +97,15 @@ function onMessage(e: MessageEvent) {
     if (hugW.value || hugH.value) measured.value = { w: Math.ceil(m.width), h: Math.ceil(m.height) }
   } else if (m.type === 'error') previewError.value = m.message
   else if (m.type === 'ready') previewError.value = ''
+  else if (m.type === 'pan') emit('pan', m.deltaX, m.deltaY, m.deltaMode)
+  else if (m.type === 'focus' && !state.dragging) state.selected = props.frame.id
   else if (m.type === 'key') {
     // A shortcut pressed while a component had focus: handle it exactly like one pressed in the shell.
     const action = matchShortcut(m)
     if (action) runAction(action)
+  } else if (m.type === 'space') {
+    // Space pressed while a component had focus: the hand tool still works.
+    state.spaceDown = m.down
   } else if (m.type === 'zoom') {
     // Iframe coordinates -> screen coordinates: offset by the iframe's rect plus the canvas scale.
     const r = iframe.value!.getBoundingClientRect()
@@ -132,6 +145,8 @@ function drag(e: PointerEvent, onMove: (total: { x: number; y: number }, ev: Poi
 }
 
 function startMove(e: PointerEvent) {
+  // Space held is the hand tool: let the press reach the canvas, which pans, instead of also moving the frame.
+  if (state.spaceDown) return
   state.selected = props.frame.id
   const { x: startX, y: startY, id } = props.frame
   drag(
@@ -148,6 +163,8 @@ function startMove(e: PointerEvent) {
 }
 
 function startResize(e: PointerEvent, axis: 'x' | 'y' | 'xy') {
+  if (state.spaceDown) return
+  e.stopPropagation()
   state.selected = props.frame.id
   // Resizing a hug frame turns that dimension into a fixed one, starting from the size it has now.
   const w0 = width.value
@@ -202,8 +219,8 @@ function finishRename(apply: boolean) {
          when there is room) on the left, the actions on the right. As the frame gets smaller on screen the width and then the
          actions drop out, leaving only the name; every action is also in the frame's details (properties panel). -->
     <div
-      class="bar @container/bar flex h-9 items-center gap-2 rounded-xl bg-black/[0.07] py-1 pr-1 pl-3 dark:bg-neutral-950 dark:shadow-[0_0_0_1px_var(--neutral-800)]"
-      :class="selected && 'shadow-[0_0_0_1.5px_var(--brand-bg)] dark:shadow-[0_0_0_1.5px_var(--brand-bg)]'"
+      class="bar group/bar @container/bar flex h-7 items-center gap-1.5 rounded-lg pr-0.5 pl-2 transition-colors"
+      :class="selected ? 'bg-[var(--brand-bg)] text-white' : 'bg-black/[0.06] dark:bg-neutral-950 dark:shadow-[0_0_0_1px_var(--neutral-800)]'"
       @pointerdown="startMove"
       @dblclick="startRename"
     >
@@ -211,25 +228,30 @@ function finishRename(apply: boolean) {
         v-if="renaming"
         ref="nameInput"
         v-model="nameDraft"
-        class="h-7 w-40 min-w-0 border-neutral-300 bg-white px-1.5 py-0.5 text-xs text-neutral-900 focus-visible:bg-white dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-100 dark:focus-visible:bg-neutral-900"
+        size="sm"
+        class="w-40 min-w-0 bg-black/[0.06] text-neutral-900 hover:bg-black/[0.08] focus-visible:bg-black/[0.06] dark:bg-white/10 dark:text-neutral-100 dark:hover:bg-white/15 dark:focus-visible:bg-white/10"
         @pointerdown.stop
         @keydown.enter="finishRename(true)"
         @keydown.esc="finishRename(false)"
         @blur="finishRename(true)"
       />
       <template v-else>
-        <span class="type-body-m-semibold min-w-0 truncate" :class="selected ? 'text-neutral-900 dark:text-neutral-50' : 'text-neutral-500 dark:text-neutral-400'" :title="frame.id">{{ frame.name }}</span>
-        <span class="type-code-s hidden shrink-0 text-neutral-400 @[280px]/bar:inline dark:text-neutral-500">{{ Math.round(width) }}</span>
+        <span class="min-w-0 truncate text-xs leading-4 font-medium" :class="selected ? 'text-white' : 'text-neutral-500 dark:text-neutral-400'" :title="frame.id">{{ frame.name }}</span>
+        <span class="hidden shrink-0 font-mono text-[11px] leading-4 @[260px]/bar:inline" :class="selected ? 'text-white/70' : 'text-neutral-400 dark:text-neutral-500'">{{ Math.round(width) }}</span>
       </template>
-      <span class="ml-auto hidden shrink-0 items-center gap-0.5 @[200px]/bar:flex" @pointerdown.stop>
+      <!-- Actions show on hover, or while the frame is selected. -->
+      <span class="ml-auto hidden shrink-0 items-center @[200px]/bar:flex" :class="selected ? '' : 'invisible group-hover/bar:visible'" @pointerdown.stop>
         <Tooltip v-if="frame.source" text="Open source in editor">
-          <Button variant="ghost" size="icon-sm" :class="barButton" aria-label="Open source in editor" @click="openFrameSource(frame.id)"><ExternalLink /></Button>
+          <Button variant="ghost" size="icon-xs" :class="selected ? selectedBarButton : barButton" aria-label="Open source in editor" @click="openFrameSource(frame.id)"><ExternalLink /></Button>
+        </Tooltip>
+        <Tooltip v-if="isDesign && !blank" text="Open in a new tab">
+          <Button variant="ghost" size="icon-xs" :class="selected ? selectedBarButton : barButton" aria-label="Open in a new tab" @click="openFrameInTab(frame.id)"><SquareArrowOutUpRight /></Button>
         </Tooltip>
         <Tooltip text="Duplicate" shortcut="⌘D">
-          <Button variant="ghost" size="icon-sm" :class="barButton" aria-label="Duplicate frame (source files are not copied)" @click="copyFrame(frame.id)"><Copy /></Button>
+          <Button variant="ghost" size="icon-xs" :class="selected ? selectedBarButton : barButton" aria-label="Duplicate frame (source files are not copied)" @click="copyFrame(frame.id)"><Copy /></Button>
         </Tooltip>
         <Tooltip text="Remove from canvas" shortcut="⌫">
-          <Button variant="ghost" size="icon-sm" :class="barButton" aria-label="Remove from canvas (source files are not deleted)" @click="removeFrame(frame.id)"><Trash2 /></Button>
+          <Button variant="ghost" size="icon-xs" :class="selected ? selectedBarButton : barButton" aria-label="Remove from canvas (source files are not deleted)" @click="removeFrame(frame.id)"><Trash2 /></Button>
         </Tooltip>
       </span>
     </div>
@@ -240,16 +262,19 @@ function finishRename(apply: boolean) {
         ref="iframe"
         :src="src"
         :data-frame-id="frame.id"
-        :style="{ background: frame.type === 'page' ? '#fff' : 'transparent' }"
+        :style="{ background: isDesign ? 'transparent' : '#fff' }"
         @load="init"
       />
+      <!-- Page frames run other pages we cannot script: until selected, a shield takes the wheel (the canvas pans)
+           and the first click (which selects the frame). -->
+      <div v-if="!isDesign && !selected && !blocked" class="shield" @pointerdown="state.selected = frame.id" />
       <div v-if="blank" class="overlay muted">No source bound. Set one in the properties panel.</div>
       <div v-if="blocked" class="overlay error">{{ blocked }}</div>
       <div v-else-if="previewError" class="overlay error">{{ previewError }}</div>
       <template v-if="selected">
-        <div class="handle r" @pointerdown.stop="startResize($event, 'x')" />
-        <div class="handle b" @pointerdown.stop="startResize($event, 'y')" />
-        <div class="handle c" @pointerdown.stop="startResize($event, 'xy')" />
+        <div class="handle r" @pointerdown="startResize($event, 'x')" />
+        <div class="handle b" @pointerdown="startResize($event, 'y')" />
+        <div class="handle c" @pointerdown="startResize($event, 'xy')" />
       </template>
     </div>
   </div>

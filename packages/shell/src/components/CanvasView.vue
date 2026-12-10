@@ -8,6 +8,11 @@ import Tooltip from '@/components/ui/Tooltip.vue'
 import FrameBox from './FrameBox.vue'
 
 const MIN_ZOOM = 0.02
+/** Frame titles keep their size down to this zoom, then shrink with the frames (so they do not overlap)... */
+const TITLES_FULL_ZOOM = 0.5
+/** ...and below this zoom they are too small to read and are hidden. */
+const TITLES_MIN_ZOOM = 0.12
+const titleScale = computed(() => Math.min(1, state.view.s / TITLES_FULL_ZOOM))
 const host = ref<HTMLElement | null>(null)
 const frames = computed(() => state.canvas?.frames ?? [])
 
@@ -17,13 +22,56 @@ function wheelDelta(deltaY: number, deltaMode = 0) {
   return Math.max(-30, Math.min(30, px))
 }
 
-function zoomAt(cx: number, cy: number, deltaY: number, deltaMode = 0) {
-  const v = state.view
-  const next = Math.min(4, Math.max(MIN_ZOOM, v.s * Math.exp(-wheelDelta(deltaY, deltaMode) * 0.01)))
-  v.tx = cx - ((cx - v.tx) * next) / v.s
-  v.ty = cy - ((cy - v.ty) * next) / v.s
-  v.s = next
+// ---- wheel gestures: batched to one view update per screen frame ------------------------------
+// A trackpad sends 100+ wheel events a second. Each one only adds to `pending`; the view changes once per
+// animation frame. While a gesture runs, `moving` promotes the world to its own layer (will-change) and
+// makes iframes ignore the pointer, so the gesture keeps panning when the pointer passes over a frame.
+
+const pending = { dx: 0, dy: 0, zoom: 1, cx: 0, cy: 0 }
+let raf = 0
+const moving = ref(false)
+let idle: ReturnType<typeof setTimeout> | undefined
+
+function schedule() {
+  moving.value = true
+  clearTimeout(idle)
+  // After the gesture, drop will-change so the zoomed content is drawn sharp again.
+  idle = setTimeout(() => (moving.value = false), 160)
+  if (!raf) raf = requestAnimationFrame(flush)
 }
+
+function flush() {
+  raf = 0
+  const v = state.view
+  let { tx, ty, s } = v
+  tx += pending.dx
+  ty += pending.dy
+  if (pending.zoom !== 1) {
+    const next = Math.min(4, Math.max(MIN_ZOOM, s * pending.zoom))
+    tx = pending.cx - ((pending.cx - tx) * next) / s
+    ty = pending.cy - ((pending.cy - ty) * next) / s
+    s = next
+  }
+  Object.assign(pending, { dx: 0, dy: 0, zoom: 1 })
+  // One reactive write per frame.
+  if (tx !== v.tx || ty !== v.ty || s !== v.s) Object.assign(v, { tx, ty, s })
+}
+
+function panBy(dx: number, dy: number) {
+  pending.dx -= dx
+  pending.dy -= dy
+  schedule()
+}
+
+function zoomAt(cx: number, cy: number, deltaY: number, deltaMode = 0) {
+  pending.zoom *= Math.exp(-wheelDelta(deltaY, deltaMode) * 0.01)
+  pending.cx = cx
+  pending.cy = cy
+  schedule()
+}
+
+/** Pixels per wheel unit: lines and pages become pixels (Firefox mouse wheels report lines). */
+const unit = (mode: number) => (mode === 1 ? 16 : mode === 2 ? 100 : 1)
 
 /** Screen coordinates relative to the canvas area. */
 function local(clientX: number, clientY: number) {
@@ -31,15 +79,17 @@ function local(clientX: number, clientY: number) {
   return { x: clientX - r.left, y: clientY - r.top }
 }
 
-// Wheel on the canvas itself (iframes keep their own scroll): ctrl/pinch zooms, otherwise pans.
+// Wheel on the canvas: ctrl/pinch zooms, otherwise pans. Over a frame, the preview forwards it (see FrameBox).
 function onWheel(e: WheelEvent) {
   e.preventDefault()
   if (e.ctrlKey || e.metaKey) {
     const p = local(e.clientX, e.clientY)
     zoomAt(p.x, p.y, e.deltaY, e.deltaMode)
   } else {
-    state.view.tx -= e.deltaX
-    state.view.ty -= e.deltaY
+    // Shift + mouse wheel scrolls sideways, as in Figma.
+    const k = unit(e.deltaMode)
+    if (e.shiftKey && !e.deltaX) panBy(e.deltaY * k, 0)
+    else panBy(e.deltaX * k, e.deltaY * k)
   }
 }
 
@@ -54,8 +104,7 @@ function onPointerDown(e: PointerEvent) {
   let lx = e.clientX
   let ly = e.clientY
   const move = (m: PointerEvent) => {
-    state.view.tx += m.clientX - lx
-    state.view.ty += m.clientY - ly
+    panBy(lx - m.clientX, ly - m.clientY)
     lx = m.clientX
     ly = m.clientY
   }
@@ -72,6 +121,11 @@ function onFrameZoom(clientX: number, clientY: number, deltaY: number) {
   const p = local(clientX, clientY)
   zoomAt(p.x, p.y, deltaY)
 }
+/** A wheel over a frame that the frame did not use: pan. */
+function onFramePan(dx: number, dy: number, mode: number) {
+  const k = unit(mode)
+  panBy(dx * k, dy * k)
+}
 
 let observer: ResizeObserver | undefined
 onMounted(() => {
@@ -80,16 +134,20 @@ onMounted(() => {
   })
   observer.observe(host.value!)
 })
-onUnmounted(() => observer?.disconnect())
+onUnmounted(() => {
+  observer?.disconnect()
+  cancelAnimationFrame(raf)
+  clearTimeout(idle)
+})
 </script>
 
 <template>
-  <div ref="host" class="host" :class="{ dragging: state.dragging, panning: state.spaceDown }" @wheel="onWheel" @pointerdown="onPointerDown">
+  <div ref="host" class="host" :class="{ dragging: state.dragging, panning: state.spaceDown, moving, 'no-titles': state.view.s < TITLES_MIN_ZOOM }" @wheel="onWheel" @pointerdown="onPointerDown">
     <div
       class="world"
-      :style="{ transform: `translate(${state.view.tx}px, ${state.view.ty}px) scale(${state.view.s})`, '--s': state.view.s }"
+      :style="{ transform: `translate(${state.view.tx}px, ${state.view.ty}px) scale(${state.view.s})`, '--s': state.view.s, '--k': titleScale }"
     >
-      <FrameBox v-for="f in frames" :key="f.id" :frame="f" @zoom="onFrameZoom" />
+      <FrameBox v-for="f in frames" :key="f.id" :frame="f" @zoom="onFrameZoom" @pan="onFramePan" />
     </div>
 
     <div class="bg-menu shadow-elevation-menu absolute bottom-4 left-1/2 z-10 flex -translate-x-1/2 items-center gap-0.5 rounded-xl p-1">

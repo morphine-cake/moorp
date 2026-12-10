@@ -1,40 +1,55 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import type { Presentation } from '@moorp/core'
-import { Copy, ExternalLink, Focus, Trash2 } from 'lucide-vue-next'
-import { copyFrame, deleteCanvas, fitFrames, openFrameSource, patchFrame, removeFrame, resetView, selectedFrame as frame, state } from '../store'
+import { AlignHorizontalJustifyCenter, AlignHorizontalJustifyEnd, AlignHorizontalJustifyStart, AlignVerticalJustifyCenter, AlignVerticalJustifyEnd, AlignVerticalJustifyStart, Copy, ExternalLink, Focus, SquareArrowOutUpRight, Trash2 } from 'lucide-vue-next'
+import { copyFrame, deleteCanvas, fitFrames, openFrameInTab, openFrameSource, patchFrame, removeFrame, resetView, selectedFrame as frame, state } from '../store'
 import PanelSection from './PanelSection.vue'
+import PropRow from './PropRow.vue'
 import Badge from '@/components/ui/Badge.vue'
+import ColorPicker from '@/components/ui/ColorPicker.vue'
 import Button from '@/components/ui/Button.vue'
 import Input from '@/components/ui/Input.vue'
 import Kbd from '@/components/ui/Kbd.vue'
-import Label from '@/components/ui/Label.vue'
 import Select from '@/components/ui/Select.vue'
+import ToggleGroup from '@/components/ui/ToggleGroup.vue'
 import Textarea from '@/components/ui/Textarea.vue'
+import Tooltip from '@/components/ui/Tooltip.vue'
 
 const isDesign = computed(() => frame.value?.type === 'design')
-const presets = [
-  { label: 'Mobile', width: 375, height: 640 },
-  { label: 'Tablet', width: 768, height: 1024 },
-  { label: 'Laptop', width: 1280, height: 800 },
-  { label: 'Desktop', width: 1440, height: 900 },
+const badge = computed(() => (isDesign.value ? 'indigo' : 'teal'))
+
+// Device sizes for page frames.
+const devices = [
+  { value: 'mobile', label: 'Mobile', width: 375, height: 640 },
+  { value: 'tablet', label: 'Tablet', width: 768, height: 1024 },
+  { value: 'laptop', label: 'Laptop', width: 1280, height: 800 },
+  { value: 'desktop', label: 'Desktop', width: 1440, height: 900 },
 ]
+const deviceOptions = devices.map((d) => ({ value: d.value, label: `${d.label} · ${d.width}×${d.height}` }))
+const device = computed(() => devices.find((d) => d.width === frame.value?.width && d.height === frame.value?.height)?.value)
+const applyDevice = (value: string | undefined) => {
+  const d = devices.find((x) => x.value === value)
+  if (d) patchFrame(id(), { width: d.width, height: d.height })
+}
 
 const id = () => frame.value!.id
-const num = (e: Event) => Math.max(40, Math.round(Number((e.target as HTMLInputElement).value) || 40))
+const text = (e: Event) => (e.target as HTMLInputElement).value.trim()
+/** A whole number from a field: positions may be negative, sizes are at least 40. */
+const int = (e: Event) => Math.round(Number((e.target as HTMLInputElement).value) || 0)
+const size = (e: Event) => Math.max(40, int(e))
 const setPres = (p: Presentation) => patchFrame(id(), { presentation: p })
 
-function setSize(axis: 'width' | 'height', mode: string) {
+function setMode(axis: 'width' | 'height', mode: string) {
   patchFrame(id(), { [axis]: mode === 'hug' ? 'hug' : axis === 'width' ? 240 : 120 })
 }
 
 function setSource(e: Event) {
-  const file = (e.target as HTMLInputElement).value.trim()
+  const file = text(e)
   patchFrame(id(), { source: file ? { file } : null })
 }
 
 function setUrl(e: Event) {
-  patchFrame(id(), { url: (e.target as HTMLInputElement).value.trim() || '/' })
+  patchFrame(id(), { url: text(e) || '/' })
 }
 
 function removeCanvas() {
@@ -54,16 +69,16 @@ watch(
   { immediate: true },
 )
 function setProps() {
-  const text = propsText.value.trim()
-  if (!text) {
+  const value = propsText.value.trim()
+  if (!value) {
     propsError.value = ''
     return patchFrame(id(), { props: undefined })
   }
   try {
-    const value = JSON.parse(text) as unknown
-    if (typeof value !== 'object' || value === null || Array.isArray(value)) throw new Error('Props must be a JSON object, like { "isDark": true }')
+    const parsed = JSON.parse(value) as unknown
+    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) throw new Error('Props must be a JSON object, like { "isDark": true }')
     propsError.value = ''
-    patchFrame(id(), { props: Object.keys(value).length ? (value as Record<string, unknown>) : undefined })
+    patchFrame(id(), { props: Object.keys(parsed).length ? (parsed as Record<string, unknown>) : undefined })
   } catch (e) {
     propsError.value = e instanceof Error ? e.message : String(e)
   }
@@ -71,38 +86,33 @@ function setProps() {
 
 /** The `class` attribute on the preview's <html> element (e.g. Tailwind's `dark`); other attributes stay as they are in the file. */
 function setHtmlClass(e: Event) {
-  const value = (e.target as HTMLInputElement).value.trim()
+  const value = text(e)
   const attrs = { ...frame.value?.presentation?.htmlAttributes }
   if (value) attrs.class = value
   else delete attrs.class
   setPres({ htmlAttributes: Object.keys(attrs).length ? attrs : undefined })
 }
 
-const padding = computed(() => frame.value?.presentation?.padding ?? 0)
-
 // Select options. Option values cannot be empty strings, so "unset" has a name ("default", "visible").
 const sizeModes = [
   { value: 'hug', label: 'Hug' },
   { value: 'fixed', label: 'Fixed' },
 ]
-const alignmentOptions = [
-  { value: 'default', label: 'Default' },
-  { value: 'start', label: 'Start' },
-  { value: 'center', label: 'Center' },
-  { value: 'end', label: 'End' },
+const hAlign = [
+  { value: 'start', label: 'Align left', icon: AlignHorizontalJustifyStart },
+  { value: 'center', label: 'Align centre', icon: AlignHorizontalJustifyCenter },
+  { value: 'end', label: 'Align right', icon: AlignHorizontalJustifyEnd },
+]
+const vAlign = [
+  { value: 'start', label: 'Align top', icon: AlignVerticalJustifyStart },
+  { value: 'center', label: 'Align middle', icon: AlignVerticalJustifyCenter },
+  { value: 'end', label: 'Align bottom', icon: AlignVerticalJustifyEnd },
 ]
 const overflowOptions = [
   { value: 'visible', label: 'Visible' },
   { value: 'hidden', label: 'Hidden' },
   { value: 'scroll', label: 'Scroll' },
 ]
-const paddingOptions = computed(() => {
-  const values = [0, 8, 16, 24, 32]
-  if (!values.includes(padding.value)) values.push(padding.value)
-  return values.sort((a, b) => a - b).map((v) => ({ value: String(v), label: `${v}px` }))
-})
-
-const text = (e: Event) => (e.target as HTMLInputElement).value.trim()
 
 const shortcuts: [string, string[]][] = [
   ['Undo, redo', ['⌘Z', '⇧⌘Z']],
@@ -125,113 +135,128 @@ const shortcuts: [string, string[]][] = [
   <aside class="panel bg-base flex min-w-0 flex-col overflow-auto border-l">
     <template v-if="frame">
       <header class="flex flex-col gap-1.5 border-b p-3">
-        <div class="flex items-center justify-between gap-2">
-          <strong class="type-heading-4 truncate">{{ frame.name }}</strong>
-          <Badge :variant="isDesign ? 'indigo' : 'teal'">{{ frame.type }}</Badge>
+        <div class="flex items-center gap-2">
+          <strong class="type-heading-4 min-w-0 flex-1 truncate">{{ frame.name }}</strong>
+          <!-- The frame's actions: ghost icons at the top right. -->
+          <div class="-mr-1 flex shrink-0 items-center">
+            <Tooltip v-if="frame.source" text="Open source in editor">
+              <Button variant="ghost" size="icon-sm" aria-label="Open source in editor" @click="openFrameSource(id())"><ExternalLink /></Button>
+            </Tooltip>
+              <Tooltip v-if="isDesign && frame.source" text="Open in a new tab">
+              <Button variant="ghost" size="icon-sm" aria-label="Open in a new tab" @click="openFrameInTab(id())"><SquareArrowOutUpRight /></Button>
+            </Tooltip>
+            <Tooltip text="Duplicate" shortcut="⌘D">
+              <Button variant="ghost" size="icon-sm" aria-label="Duplicate frame (source files are not copied)" @click="copyFrame(id())"><Copy /></Button>
+            </Tooltip>
+            <Tooltip text="Zoom to frame" shortcut="⇧2">
+              <Button variant="ghost" size="icon-sm" aria-label="Zoom to this frame" @click="fitFrames(id())"><Focus /></Button>
+            </Tooltip>
+            <Tooltip text="Remove from canvas" shortcut="⌫">
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                class="hover:bg-btn-destructive hover:text-btn-destructive-foreground"
+                aria-label="Remove from canvas (source files are not deleted)"
+                @click="removeFrame(id())"
+              ><Trash2 /></Button>
+            </Tooltip>
+          </div>
         </div>
-        <span class="type-code-xs fg-ghost">{{ frame.id }}</span>
+        <div class="flex items-center gap-2">
+          <Badge :variant="badge">{{ frame.type }}</Badge>
+          <span class="type-code-xs fg-ghost">{{ frame.id }}</span>
+        </div>
       </header>
 
-      <PanelSection>
-        <div class="flex flex-col gap-1.5">
-          <Label for="p-name">Name</Label>
-          <Input id="p-name" :model-value="frame.name" @change="patchFrame(id(), { name: text($event) || frame.name })" />
-        </div>
+      <PanelSection title="Frame">
+        <PropRow label="Name" for="p-name" :cols="1">
+          <Input id="p-name" size="sm" :model-value="frame.name" @change="patchFrame(id(), { name: text($event) || frame.name })" />
+        </PropRow>
+        <PropRow v-if="isDesign" label="Source" for="p-source" :cols="1">
+          <Input id="p-source" size="sm" :model-value="frame.source?.file ?? ''" placeholder="src/components/Card.vue" @change="setSource" />
+        </PropRow>
+        <PropRow v-else label="URL" for="p-url" :cols="1">
+          <Input id="p-url" size="sm" :model-value="frame.url ?? ''" placeholder="/" @change="setUrl" />
+        </PropRow>
+        <p class="text-[11px] leading-4 fg-ghost">Empty means unbound. Claude Code, Codex or you can also edit the canvas file directly.</p>
       </PanelSection>
 
-      <PanelSection title="Source">
-        <div v-if="isDesign" class="flex flex-col gap-1.5">
-          <Label for="p-source">Component file</Label>
-          <Input id="p-source" :model-value="frame.source?.file ?? ''" placeholder="src/components/Card.vue" @change="setSource" />
-        </div>
-        <div v-else class="flex flex-col gap-1.5">
-          <Label for="p-url">URL or route</Label>
-          <Input id="p-url" :model-value="frame.url ?? ''" placeholder="/" @change="setUrl" />
-        </div>
-        <p class="type-body-xs fg-ghost">Empty means unbound. Claude Code, Codex or you can also edit the canvas file directly.</p>
+      <PanelSection title="Layout">
+        <PropRow label="Position" for="p-x">
+          <Input id="p-x" size="sm" type="number" suffix="X" :model-value="frame.x" aria-label="X position" @change="patchFrame(id(), { x: int($event) })" />
+          <Input size="sm" type="number" suffix="Y" :model-value="frame.y" aria-label="Y position" @change="patchFrame(id(), { y: int($event) })" />
+        </PropRow>
+        <PropRow v-if="!isDesign" label="Device" :cols="1">
+          <Select size="sm" :model-value="device" :options="deviceOptions" placeholder="Custom" @update:model-value="applyDevice($event)" />
+        </PropRow>
+        <PropRow label="Width" for="p-w">
+          <Input
+            id="p-w"
+            size="sm"
+            type="number"
+            min="40"
+            suffix="px"
+            :model-value="frame.width === 'hug' ? '' : frame.width"
+            :disabled="frame.width === 'hug'"
+            placeholder="Auto"
+            aria-label="Width in pixels"
+            @change="patchFrame(id(), { width: size($event) })"
+          />
+          <Select v-if="isDesign" size="sm" :model-value="frame.width === 'hug' ? 'hug' : 'fixed'" :options="sizeModes" @update:model-value="setMode('width', $event as string)" />
+          <span v-else class="fg-ghost px-2 text-xs leading-4">Fixed</span>
+        </PropRow>
+        <PropRow label="Height" for="p-h">
+          <Input
+            id="p-h"
+            size="sm"
+            type="number"
+            min="40"
+            suffix="px"
+            :model-value="frame.height === 'hug' ? '' : frame.height"
+            :disabled="frame.height === 'hug'"
+            placeholder="Auto"
+            aria-label="Height in pixels"
+            @change="patchFrame(id(), { height: size($event) })"
+          />
+          <Select v-if="isDesign" size="sm" :model-value="frame.height === 'hug' ? 'hug' : 'fixed'" :options="sizeModes" @update:model-value="setMode('height', $event as string)" />
+          <span v-else class="fg-ghost px-2 text-xs leading-4">Fixed</span>
+        </PropRow>
       </PanelSection>
 
-      <PanelSection title="Size">
-        <template v-if="isDesign">
+      <PanelSection v-if="isDesign" title="Component">
+        <PropRow label="Scenario" for="p-scenario" :cols="1">
+          <Input id="p-scenario" size="sm" :model-value="frame.scenario ?? ''" placeholder="e.g. tr" @change="patchFrame(id(), { scenario: text($event) || undefined })" />
+        </PropRow>
+        <p class="text-[11px] leading-4 fg-ghost">A name your <code class="type-code-xs">.visual-canvas/preview.ts</code> can read from <code class="type-code-xs">setup(app, context)</code>, for example to pick a locale or seed a store. Changing it reloads the frame.</p>
+        <PropRow label="Props" for="p-props" stacked>
+          <Textarea id="p-props" v-model="propsText" size="sm" rows="4" spellcheck="false" placeholder='{ "isDark": true }' class="font-mono" :aria-invalid="propsError ? 'true' : undefined" @change="setProps" />
+        </PropRow>
+        <p v-if="propsError" class="text-[11px] leading-4 fg-error">{{ propsError }}</p>
+        <p v-else class="text-[11px] leading-4 fg-ghost">JSON passed to the component as props. Several frames can show one component in different states.</p>
+      </PanelSection>
+
+      <PanelSection v-if="isDesign" title="Presentation">
+        <PropRow label="Background" for="p-bg" :cols="1">
+          <ColorPicker id="p-bg" :model-value="frame.presentation?.background ?? ''" @update:model-value="setPres({ background: $event || undefined })" />
+        </PropRow>
+        <PropRow label="Padding" for="p-padding" :cols="1">
+          <Input id="p-padding" size="sm" type="number" min="0" suffix="px" :model-value="frame.presentation?.padding ?? 0" @change="setPres({ padding: Math.max(0, int($event)) })" />
+        </PropRow>
+        <PropRow label="Overflow" :cols="1">
+          <Select size="sm" :model-value="frame.presentation?.overflow ?? 'visible'" :options="overflowOptions" @update:model-value="setPres({ overflow: $event === 'visible' ? undefined : ($event as Presentation['overflow']) })" />
+        </PropRow>
+        <PropRow label="Align" :cols="1">
           <div class="grid grid-cols-2 gap-2">
-            <div class="flex flex-col gap-1.5">
-              <Label>Width</Label>
-              <Select :model-value="frame.width === 'hug' ? 'hug' : 'fixed'" :options="sizeModes" @update:model-value="setSize('width', $event as string)" />
-            </div>
-            <div class="flex flex-col gap-1.5">
-              <Label>Height</Label>
-              <Select :model-value="frame.height === 'hug' ? 'hug' : 'fixed'" :options="sizeModes" @update:model-value="setSize('height', $event as string)" />
-            </div>
-            <Input v-if="frame.width !== 'hug'" type="number" min="40" :model-value="frame.width" aria-label="Width in pixels" @change="patchFrame(id(), { width: num($event) })" />
-            <span v-else />
-            <Input v-if="frame.height !== 'hug'" type="number" min="40" :model-value="frame.height" aria-label="Height in pixels" @change="patchFrame(id(), { height: num($event) })" />
+            <ToggleGroup label="Horizontal alignment" :model-value="frame.presentation?.alignment ?? 'center'" :options="hAlign" @update:model-value="setPres({ alignment: ($event === 'center' ? undefined : $event) as Presentation['alignment'] })" />
+            <ToggleGroup label="Vertical alignment" :model-value="frame.presentation?.verticalAlignment ?? 'center'" :options="vAlign" @update:model-value="setPres({ verticalAlignment: ($event === 'center' ? undefined : $event) as Presentation['verticalAlignment'] })" />
           </div>
-        </template>
-        <template v-else>
-          <div class="flex flex-wrap gap-1.5">
-            <Button v-for="p in presets" :key="p.label" variant="outline" size="xs" @click="patchFrame(id(), { width: p.width, height: p.height })">{{ p.label }}</Button>
-          </div>
-          <div class="grid grid-cols-2 gap-2">
-            <div class="flex flex-col gap-1.5"><Label for="p-w">Width</Label><Input id="p-w" type="number" min="40" :model-value="frame.width" @change="patchFrame(id(), { width: num($event) })" /></div>
-            <div class="flex flex-col gap-1.5"><Label for="p-h">Height</Label><Input id="p-h" type="number" min="40" :model-value="frame.height" @change="patchFrame(id(), { height: num($event) })" /></div>
-          </div>
-        </template>
+        </PropRow>
+        <PropRow label="HTML class" for="p-html" :cols="1">
+          <Input id="p-html" size="sm" :model-value="frame.presentation?.htmlAttributes?.class ?? ''" placeholder="dark" @change="setHtmlClass" />
+        </PropRow>
+        <p class="text-[11px] leading-4 fg-ghost">Frame settings only. They never change the component's own CSS. Alignment places the component inside fixed-size frames (centred by default; hug frames fit their content). The HTML class lets one frame show a dark theme (Tailwind <code class="type-code-xs">dark</code>); other attributes, like <code class="type-code-xs">data-theme</code>, can be set in the canvas file.</p>
       </PanelSection>
 
-      <PanelSection v-if="isDesign" title="Scenario">
-        <Input :model-value="frame.scenario ?? ''" placeholder="e.g. tr" aria-label="Scenario" @change="patchFrame(id(), { scenario: text($event) || undefined })" />
-        <p class="type-body-xs fg-ghost">A name your <code class="type-code-xs">.visual-canvas/preview.ts</code> can read from <code class="type-code-xs">setup(app, context)</code>, for example to pick a locale or seed a store. Changing it reloads the frame.</p>
-      </PanelSection>
-
-      <PanelSection v-if="isDesign" title="Props">
-        <Textarea v-model="propsText" rows="4" spellcheck="false" placeholder='{ "isDark": true }' class="font-mono text-xs" :aria-invalid="propsError ? 'true' : undefined" @change="setProps" />
-        <p v-if="propsError" class="type-body-xs fg-error">{{ propsError }}</p>
-        <p v-else class="type-body-xs fg-ghost">JSON passed to the component as props. Several frames can show one component in different states.</p>
-      </PanelSection>
-
-      <PanelSection v-if="isDesign" title="Frame presentation">
-        <div class="flex flex-col gap-1.5">
-          <Label for="p-bg">Background</Label>
-          <div class="flex gap-2">
-            <input
-              type="color"
-              class="bg-field-bg border-field-border h-8 w-10 shrink-0 cursor-pointer rounded-lg border p-0.5"
-              :value="frame.presentation?.background ?? '#ffffff'"
-              aria-label="Background colour"
-              @input="setPres({ background: ($event.target as HTMLInputElement).value })"
-            />
-            <Input id="p-bg" :model-value="frame.presentation?.background ?? ''" placeholder="transparent" @change="setPres({ background: text($event) })" />
-          </div>
-        </div>
-        <div class="grid grid-cols-2 gap-2">
-          <div class="flex flex-col gap-1.5">
-            <Label>Padding</Label>
-            <Select :model-value="String(padding)" :options="paddingOptions" @update:model-value="setPres({ padding: Number($event) })" />
-          </div>
-          <div class="flex flex-col gap-1.5">
-            <Label>Overflow</Label>
-            <Select :model-value="frame.presentation?.overflow ?? 'visible'" :options="overflowOptions" @update:model-value="setPres({ overflow: $event === 'visible' ? undefined : ($event as Presentation['overflow']) })" />
-          </div>
-        </div>
-        <div class="flex flex-col gap-1.5">
-          <Label>Alignment <span class="fg-ghost font-normal">(fixed frames)</span></Label>
-          <Select :model-value="frame.presentation?.alignment ?? 'default'" :options="alignmentOptions" @update:model-value="setPres({ alignment: $event === 'default' ? undefined : ($event as Presentation['alignment']) })" />
-        </div>
-        <div class="flex flex-col gap-1.5">
-          <Label for="p-html">Class on &lt;html&gt;</Label>
-          <Input id="p-html" :model-value="frame.presentation?.htmlAttributes?.class ?? ''" placeholder="dark" @change="setHtmlClass" />
-        </div>
-        <p class="type-body-xs fg-ghost">Frame settings only. They never change the component's own CSS. The class lets one frame show a dark theme (Tailwind <code class="type-code-xs">dark</code>); other attributes, like <code class="type-code-xs">data-theme</code>, can be set in the canvas file.</p>
-      </PanelSection>
-
-      <PanelSection>
-        <div class="flex flex-wrap gap-2">
-          <Button v-if="frame.source" variant="outline" size="sm" title="Open the component file in your editor" @click="openFrameSource(id())"><ExternalLink /> Open source</Button>
-          <Button variant="outline" size="sm" @click="copyFrame(id())"><Copy /> Duplicate</Button>
-          <Button variant="outline" size="sm" title="Zoom to this frame" @click="fitFrames(id())"><Focus /> Zoom to</Button>
-          <Button variant="destructive" size="sm" @click="removeFrame(id())"><Trash2 /> Delete</Button>
-        </div>
-      </PanelSection>
     </template>
 
     <template v-else-if="state.current">
@@ -240,26 +265,26 @@ const shortcuts: [string, string[]][] = [
         <span class="type-code-xs fg-ghost truncate">{{ state.current }}</span>
       </header>
       <PanelSection>
-        <div class="flex items-center gap-2">
-          <Badge variant="neutral">{{ state.canvas?.frames.length ?? 0 }} frame{{ state.canvas?.frames.length === 1 ? '' : 's' }}</Badge>
-        </div>
+        <PropRow label="Frames" :cols="1">
+          <div><Badge variant="neutral">{{ state.canvas?.frames.length ?? 0 }}</Badge></div>
+        </PropRow>
         <p class="type-body-s fg-ghost">Click a frame's title to select it. Drag the title to move it, and drag its edges to resize.</p>
-        <Button variant="outline" size="sm" class="self-start" @click="resetView">Reset view</Button>
+        <Button variant="secondary" size="sm" class="self-start text-xs" @click="resetView">Reset view</Button>
       </PanelSection>
       <PanelSection title="Shortcuts (as in Figma)">
         <dl class="flex flex-col gap-1.5">
           <div v-for="[label, keys] in shortcuts" :key="label" class="flex items-center justify-between gap-3">
-            <dt class="type-body-xs fg-ghost">{{ label }}</dt>
+            <dt class="type-body-s fg-ghost">{{ label }}</dt>
             <dd class="flex flex-wrap justify-end gap-1"><Kbd v-for="k in keys" :key="k">{{ k }}</Kbd></dd>
           </div>
         </dl>
-        <p class="type-body-xs fg-ghost">Ctrl instead of ⌘ on Windows and Linux.</p>
+        <p class="text-[11px] leading-4 fg-ghost">Ctrl instead of ⌘ on Windows and Linux.</p>
       </PanelSection>
       <PanelSection>
         <Button
           variant="destructive"
           size="sm"
-          class="self-start"
+          class="self-start text-xs"
           title="Deletes this canvas's layout file only. Application source files are never touched."
           @click="removeCanvas"
         ><Trash2 /> Delete canvas</Button>

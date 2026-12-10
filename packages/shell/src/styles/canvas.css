@@ -18,8 +18,12 @@
   top: 0;
   transform-origin: 0 0;
 }
+.host.moving .world {
+  will-change: transform;
+}
 .host.dragging iframe,
-.host.panning iframe {
+.host.panning iframe,
+.host.moving iframe {
   pointer-events: none;
 }
 .host.panning,
@@ -31,17 +35,23 @@
   position: absolute;
 }
 
-/* The header bar sits above the preview, outside it, and keeps a constant on-screen size at any zoom. */
+/* The header bar sits above the preview, outside it. It keeps its on-screen size at normal zoom levels; zoomed far
+   out it shrinks with the frames (`--k`, from the canvas), so titles never grow bigger than the frames they name. */
 .frame .bar {
   position: absolute;
-  left: 0;
-  bottom: calc(100% + 8px / var(--s));
-  width: calc(100% * var(--s));
+  /* 2px wider than the frame on each side (on screen), so its rounded corners line up with the frame's edges. */
+  left: calc(-2px * var(--k, 1) / var(--s));
+  bottom: calc(100% + 6px * var(--k, 1) / var(--s));
+  width: calc(100% * var(--s) / var(--k, 1) + 4px);
   min-width: 0;
-  transform: scale(calc(1 / var(--s)));
+  transform: scale(calc(var(--k, 1) / var(--s)));
   transform-origin: 0 100%;
   cursor: grab;
   user-select: none;
+}
+
+.host.no-titles .frame .bar {
+  display: none;
 }
 
 .body {
@@ -57,8 +67,14 @@
      the browser would paint an opaque backdrop behind it and design frames would stop being transparent. */
   color-scheme: normal;
 }
-.frame.selected .body {
-  outline: calc(2px / var(--s)) solid var(--brand-bg);
+/* Selection shows on the title (brand colour), not as an outline around the preview. */
+
+/* Rounded previews: 4px on screen at any zoom. On the iframe (and what covers it) rather than on .body, whose
+   resize handles sit just outside its edges and would be clipped. */
+.body iframe,
+.body .overlay,
+.body .shield {
+  border-radius: calc(4px / var(--s));
 }
 
 /* Messages drawn over a frame's preview. Sized for the zoom so text stays readable. */
@@ -121,4 +137,10 @@
 .app.zen .panel {
   visibility: hidden;
   border: 0;
+}
+
+/* Over an unselected page frame: catches the wheel (canvas pans) and the selecting click. */
+.frame .shield {
+  position: absolute;
+  inset: 0;
 }

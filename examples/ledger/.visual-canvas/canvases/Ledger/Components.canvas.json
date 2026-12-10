@@ -1,0 +1,247 @@
+{
+  "version": 1,
+  "frames": [
+    {
+      "id": "frame-1",
+      "name": "Badge / draft",
+      "type": "design",
+      "source": {
+        "file": "src/components/StatusBadge.vue"
+      },
+      "x": 0,
+      "y": 0,
+      "width": "hug",
+      "height": "hug",
+      "props": {
+        "status": "draft"
+      },
+      "presentation": {
+        "padding": 16
+      }
+    },
+    {
+      "id": "frame-2",
+      "name": "Badge / open",
+      "type": "design",
+      "source": {
+        "file": "src/components/StatusBadge.vue"
+      },
+      "x": 140,
+      "y": 0,
+      "width": "hug",
+      "height": "hug",
+      "props": {
+        "status": "open"
+      },
+      "presentation": {
+        "padding": 16
+      }
+    },
+    {
+      "id": "frame-3",
+      "name": "Badge / overdue",
+      "type": "design",
+      "source": {
+        "file": "src/components/StatusBadge.vue"
+      },
+      "x": 280,
+      "y": 0,
+      "width": "hug",
+      "height": "hug",
+      "props": {
+        "status": "overdue"
+      },
+      "presentation": {
+        "padding": 16
+      }
+    },
+    {
+      "id": "frame-4",
+      "name": "Badge / paid",
+      "type": "design",
+      "source": {
+        "file": "src/components/StatusBadge.vue"
+      },
+      "x": 420,
+      "y": 0,
+      "width": "hug",
+      "height": "hug",
+      "props": {
+        "status": "paid"
+      },
+      "presentation": {
+        "padding": 16
+      }
+    },
+    {
+      "id": "frame-5",
+      "name": "Button / primary",
+      "type": "design",
+      "source": {
+        "file": "src/components/UiButton.vue"
+      },
+      "x": 0,
+      "y": 120,
+      "width": "hug",
+      "height": "hug",
+      "props": {
+        "variant": "primary"
+      },
+      "presentation": {
+        "padding": 16
+      }
+    },
+    {
+      "id": "frame-6",
+      "name": "Button / secondary",
+      "type": "design",
+      "source": {
+        "file": "src/components/UiButton.vue"
+      },
+      "x": 170,
+      "y": 120,
+      "width": "hug",
+      "height": "hug",
+      "props": {
+        "variant": "secondary"
+      },
+      "presentation": {
+        "padding": 16
+      }
+    },
+    {
+      "id": "frame-7",
+      "name": "Button / ghost",
+      "type": "design",
+      "source": {
+        "file": "src/components/UiButton.vue"
+      },
+      "x": 340,
+      "y": 120,
+      "width": "hug",
+      "height": "hug",
+      "props": {
+        "variant": "ghost"
+      },
+      "presentation": {
+        "padding": 16
+      }
+    },
+    {
+      "id": "frame-8",
+      "name": "Button / danger",
+      "type": "design",
+      "source": {
+        "file": "src/components/UiButton.vue"
+      },
+      "x": 510,
+      "y": 120,
+      "width": "hug",
+      "height": "hug",
+      "props": {
+        "variant": "danger"
+      },
+      "presentation": {
+        "padding": 16
+      }
+    },
+    {
+      "id": "frame-9",
+      "name": "Stat card",
+      "type": "design",
+      "source": {
+        "file": "src/components/StatCard.vue"
+      },
+      "x": 0,
+      "y": 240,
+      "width": 280,
+      "height": "hug",
+      "props": {
+        "label": "Outstanding",
+        "value": "$18,640",
+        "note": "5 invoices"
+      },
+      "presentation": {
+        "padding": 16,
+        "background": "#f6f6f7"
+      }
+    },
+    {
+      "id": "frame-10",
+      "name": "Stat card / overdue",
+      "type": "design",
+      "source": {
+        "file": "src/components/StatCard.vue"
+      },
+      "x": 320,
+      "y": 240,
+      "width": 280,
+      "height": "hug",
+      "props": {
+        "label": "Overdue",
+        "value": "$6,920",
+        "note": "2 need a reminder",
+        "tone": "warn"
+      },
+      "presentation": {
+        "padding": 16,
+        "background": "#f6f6f7"
+      }
+    },
+    {
+      "id": "frame-11",
+      "name": "Toggle row",
+      "type": "design",
+      "source": {
+        "file": "src/components/ToggleRow.vue"
+      },
+      "x": 640,
+      "y": 240,
+      "width": 380,
+      "height": "hug",
+      "props": {
+        "label": "Overdue reminders",
+        "description": "Remind customers 3 days after the due date."
+      },
+      "presentation": {
+        "padding": 16,
+        "background": "#ffffff"
+      }
+    },
+    {
+      "id": "frame-12",
+      "name": "Invoice table",
+      "type": "design",
+      "source": {
+        "file": "src/components/InvoiceTable.vue"
+      },
+      "x": 0,
+      "y": 420,
+      "width": 880,
+      "height": "hug",
+      "props": {
+        "limit": 6
+      },
+      "presentation": {
+        "padding": 24,
+        "background": "#f6f6f7"
+      }
+    },
+    {
+      "id": "frame-13",
+      "name": "App shell",
+      "type": "design",
+      "source": {
+        "file": "src/app/AppLayout.vue"
+      },
+      "x": 940,
+      "y": 419,
+      "width": 1024,
+      "height": 640,
+      "presentation": {
+        "alignment": "start",
+        "verticalAlignment": "start"
+      }
+    }
+  ]
+}

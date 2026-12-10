@@ -29,6 +29,7 @@ When codeva's tokens change, copy the new `globals.css` over `styles/tokens.css`
 
 ## Differences from codeva
 
+- **Solid fields.** `Input`, `Textarea` and the `Select` trigger are filled, borderless shapes (as in Figma's properties panel) instead of codeva's bordered fields. The fill is a tint of the foreground colour (tokens `--field-solid-bg`, `-hover`, `-focus` in `style.css`: 5% / 8% / 6% black in light, 8% / 12% / 10% white in dark), so it works on any surface. Focus and the open select show a 1.5 px inset brand ring, invalid shows an inset red ring, disabled is faded. The panel's secondary actions use the solid `secondary` button instead of `outline`. The other codeva tokens and the `outline` variant are unchanged.
 - **Kbd inside a tooltip.** codeva writes `bg-base/20` there, which is not a valid utility (a custom `@utility` takes no opacity modifier), so it does nothing and the key hint is unreadable on the inverted tooltip. The port uses `bg-background/20` and `dark:bg-background/10`, which is what was meant. Worth fixing in codeva too.
 - **Button** sets `type="button"` by default (no forms here) and wraps plain-text children in `px-0.5` through a render function, like codeva's `wrapLabels`.
 - **Select** is one composite component for the common case (a list of options and a `v-model`), built on the same trigger, content and item parts as codeva. Option values cannot be empty strings.
@@ -43,3 +44,7 @@ Tabs, Switch, Checkbox, Radio group, Toggle group, Dialog and Alert dialog, Drop
 ## Checked
 
 Light and dark, in the browser, on the UI-kit page (colour swatches, type scale, every button variant and size with disabled states, field states including invalid and disabled, both select sizes with the open menu and a chosen option, badges, kbd, card, menu and modal surfaces, separators, tooltips with key hints, the theme toggle cycling system, light and dark) and in the app itself with real clicks and typing: creating, renaming and deleting a canvas; adding a frame from the bottom toolbar; binding a source and choosing Fixed width in the panel; undo and redo from the toolbar; keyboard nudge; zoom to selection. `pnpm release:check` passes (tarballs install and run next to Vite 6 and 8).
+
+## Compact form size
+
+The properties panel uses a compact size: labels, inputs, selects and buttons are 12px (`text-xs leading-4`), single-line fields are 28px high (`size="sm"` on `Input`, `Select` and `Textarea`). `PropRow` lays out a label and its value; `ToggleGroup` is the icon segmented control; `ColorPicker` is the fill popover.

@@ -1,0 +1,247 @@
+[
+  {
+    "id": "item-1",
+    "invoice": "INV-1031",
+    "description": "Product design retainer",
+    "quantity": 1,
+    "price": 4800
+  },
+  {
+    "id": "item-2",
+    "invoice": "INV-1031",
+    "description": "Design system audit",
+    "quantity": 1,
+    "price": 2400
+  },
+  {
+    "id": "item-3",
+    "invoice": "INV-1032",
+    "description": "Usability testing session",
+    "quantity": 3,
+    "price": 650
+  },
+  {
+    "id": "item-4",
+    "invoice": "INV-1032",
+    "description": "Illustration pack",
+    "quantity": 1,
+    "price": 1200
+  },
+  {
+    "id": "item-5",
+    "invoice": "INV-1032",
+    "description": "Hosting & maintenance",
+    "quantity": 1,
+    "price": 320
+  },
+  {
+    "id": "item-6",
+    "invoice": "INV-1033",
+    "description": "Workshop facilitation (day)",
+    "quantity": 2,
+    "price": 1400
+  },
+  {
+    "id": "item-7",
+    "invoice": "INV-1033",
+    "description": "Copywriting (page)",
+    "quantity": 4,
+    "price": 180
+  },
+  {
+    "id": "item-8",
+    "invoice": "INV-1034",
+    "description": "Brand guidelines",
+    "quantity": 1,
+    "price": 2900
+  },
+  {
+    "id": "item-9",
+    "invoice": "INV-1034",
+    "description": "Product design retainer",
+    "quantity": 1,
+    "price": 4800
+  },
+  {
+    "id": "item-10",
+    "invoice": "INV-1034",
+    "description": "Design system audit",
+    "quantity": 1,
+    "price": 2400
+  },
+  {
+    "id": "item-11",
+    "invoice": "INV-1035",
+    "description": "Prototype sprint (1 week)",
+    "quantity": 1,
+    "price": 3600
+  },
+  {
+    "id": "item-12",
+    "invoice": "INV-1035",
+    "description": "Usability testing session",
+    "quantity": 3,
+    "price": 650
+  },
+  {
+    "id": "item-13",
+    "invoice": "INV-1036",
+    "description": "Hosting & maintenance",
+    "quantity": 1,
+    "price": 320
+  },
+  {
+    "id": "item-14",
+    "invoice": "INV-1036",
+    "description": "Workshop facilitation (day)",
+    "quantity": 2,
+    "price": 1400
+  },
+  {
+    "id": "item-15",
+    "invoice": "INV-1036",
+    "description": "Copywriting (page)",
+    "quantity": 4,
+    "price": 180
+  },
+  {
+    "id": "item-16",
+    "invoice": "INV-1037",
+    "description": "Icon set",
+    "quantity": 1,
+    "price": 540
+  },
+  {
+    "id": "item-17",
+    "invoice": "INV-1037",
+    "description": "Brand guidelines",
+    "quantity": 1,
+    "price": 2900
+  },
+  {
+    "id": "item-18",
+    "invoice": "INV-1038",
+    "description": "Design system audit",
+    "quantity": 1,
+    "price": 2400
+  },
+  {
+    "id": "item-19",
+    "invoice": "INV-1038",
+    "description": "Prototype sprint (1 week)",
+    "quantity": 1,
+    "price": 3600
+  },
+  {
+    "id": "item-20",
+    "invoice": "INV-1038",
+    "description": "Usability testing session",
+    "quantity": 3,
+    "price": 650
+  },
+  {
+    "id": "item-21",
+    "invoice": "INV-1039",
+    "description": "Illustration pack",
+    "quantity": 1,
+    "price": 1200
+  },
+  {
+    "id": "item-22",
+    "invoice": "INV-1039",
+    "description": "Hosting & maintenance",
+    "quantity": 1,
+    "price": 320
+  },
+  {
+    "id": "item-23",
+    "invoice": "INV-1040",
+    "description": "Copywriting (page)",
+    "quantity": 4,
+    "price": 180
+  },
+  {
+    "id": "item-24",
+    "invoice": "INV-1040",
+    "description": "Icon set",
+    "quantity": 1,
+    "price": 540
+  },
+  {
+    "id": "item-25",
+    "invoice": "INV-1040",
+    "description": "Brand guidelines",
+    "quantity": 1,
+    "price": 2900
+  },
+  {
+    "id": "item-26",
+    "invoice": "INV-1041",
+    "description": "Product design retainer",
+    "quantity": 1,
+    "price": 4800
+  },
+  {
+    "id": "item-27",
+    "invoice": "INV-1041",
+    "description": "Design system audit",
+    "quantity": 1,
+    "price": 2400
+  },
+  {
+    "id": "item-28",
+    "invoice": "INV-1042",
+    "description": "Usability testing session",
+    "quantity": 3,
+    "price": 650
+  },
+  {
+    "id": "item-29",
+    "invoice": "INV-1042",
+    "description": "Illustration pack",
+    "quantity": 1,
+    "price": 1200
+  },
+  {
+    "id": "item-30",
+    "invoice": "INV-1042",
+    "description": "Hosting & maintenance",
+    "quantity": 1,
+    "price": 320
+  },
+  {
+    "id": "item-31",
+    "invoice": "INV-1043",
+    "description": "Workshop facilitation (day)",
+    "quantity": 2,
+    "price": 1400
+  },
+  {
+    "id": "item-32",
+    "invoice": "INV-1043",
+    "description": "Copywriting (page)",
+    "quantity": 4,
+    "price": 180
+  },
+  {
+    "id": "item-33",
+    "invoice": "INV-1044",
+    "description": "Brand guidelines",
+    "quantity": 1,
+    "price": 2900
+  },
+  {
+    "id": "item-34",
+    "invoice": "INV-1044",
+    "description": "Product design retainer",
+    "quantity": 1,
+    "price": 4800
+  },
+  {
+    "id": "item-35",
+    "invoice": "INV-1044",
+    "description": "Design system audit",
+    "quantity": 1,
+    "price": 2400
+  }
+]

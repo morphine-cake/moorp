@@ -17,7 +17,7 @@ defineProps<{ options: SelectOption[]; placeholder?: string; size?: 'sm' | 'defa
       <SelectValue :placeholder="placeholder" />
     </SelectTrigger>
     <SelectContent>
-      <SelectItem v-for="o in options" :key="o.value" :value="o.value" :disabled="o.disabled">{{ o.label }}</SelectItem>
+      <SelectItem v-for="o in options" :key="o.value" :value="o.value" :disabled="o.disabled" :size="size">{{ o.label }}</SelectItem>
     </SelectContent>
   </SelectRoot>
 </template>

@@ -1,6 +1,7 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { createEmptyCanvas, nextFrameId } from '@moorp/core'
+import { AGENT_POINTER, PROTOTYPING_MD } from './prototyping-guide.ts'
 
 export type InitResult = {
   framework: 'vue'
@@ -11,14 +12,15 @@ export type InitResult = {
 
 const PREVIEW_TS = `import type { App } from 'vue'
 
-// Runs for every Design Frame preview. Load global CSS and fonts here, and install the
-// plugins and providers your components expect (router, store, i18n, ...).
+// Runs for every design frame and every prototype. Load global CSS and fonts here, and install
+// the plugins and providers your components expect (store, i18n, ...). Prototypes bring their
+// own router (their routes), so install a router only when context.frameType is 'design'.
 // import '../src/styles.css'
 // import { createPinia } from 'pinia'
 
 // context.scenario is the frame's "scenario" (a name you choose in the properties panel), for
 // example a locale or a store preset: app.use(createI18n({ locale: context.scenario ?? 'en' })).
-export function setup(app: App, context: { frameId: string; scenario?: string; props: Record<string, unknown> }) {
+export function setup(app: App, context: { frameId: string; scenario?: string; props: Record<string, unknown>; frameType: 'design' | 'prototype' }) {
   // app.use(createPinia())
 }
 `
@@ -46,8 +48,21 @@ export function runInit(root: string, { force = false }: { force?: boolean } = {
   const canvas = createEmptyCanvas()
   canvas.frames.push({ id: nextFrameId(canvas), name: 'Component', type: 'design', source: null, x: 0, y: 0, width: 'hug', height: 'hug' })
   write('.visual-canvas/canvases/Welcome.canvas.json', JSON.stringify(canvas, null, 2) + '\n')
+  write('.visual-canvas/PROTOTYPING.md', PROTOTYPING_MD)
+
+  // Point Claude Code (CLAUDE.md) and Codex (AGENTS.md) at the guide, once.
+  const agentFiles = ['AGENTS.md', 'CLAUDE.md'].filter((f) => existsSync(path.join(root, f)))
+  if (!agentFiles.length) agentFiles.push('AGENTS.md')
+  for (const rel of agentFiles) {
+    const file = path.join(root, rel)
+    if (existsSync(file) && readFileSync(file, 'utf8').includes('<!-- moorp -->')) continue
+    const isNew = !existsSync(file)
+    appendFileSync(file, isNew ? AGENT_POINTER.trimStart() : AGENT_POINTER)
+    result.created.push(isNew ? rel : `${rel} (Moorp section)`)
+  }
 
   if (!deps['@moorp/vue']) result.notes.push('Install the Vue adapter: `npm i -D @moorp/vue@alpha` (or pnpm/yarn add -D).')
+  if (!deps['vue-router']) result.notes.push('Prototypes run on vue-router: `npm i vue-router` to use the Prototype tab.')
   if (!deps.vite) result.notes.push('No "vite" dependency found: Moorp runs on your Vite dev server.')
   if (!deps['@vitejs/plugin-vue']) result.notes.push('No "@vitejs/plugin-vue" found: Vue components will not compile in previews.')
   return result

@@ -59,6 +59,20 @@ export function createCanvasStore(root: string) {
     return { canvas, errors: validateCanvas(canvas) }
   }
 
+  /** Every valid canvas with a short summary of its frames, for the sidebar's layer list. Invalid or unreadable files are left out. */
+  function outline(): Record<string, { id: string; name: string; type: Canvas['frames'][number]['type'] }[]> {
+    const out: Record<string, { id: string; name: string; type: Canvas['frames'][number]['type'] }[]> = {}
+    for (const p of list()) {
+      try {
+        const { canvas, errors } = read(p)
+        if (!errors.length && canvas) out[p] = (canvas as Canvas).frames.map((f) => ({ id: f.id, name: f.name, type: f.type }))
+      } catch {
+        /* vanished between list and read */
+      }
+    }
+    return out
+  }
+
   function writeAtomic(file: string, canvas: Canvas) {
     mkdirSync(path.dirname(file), { recursive: true })
     const tmp = `${file}.${process.pid}.tmp`
@@ -105,7 +119,7 @@ export function createCanvasStore(root: string) {
     pruneEmpty(path.dirname(a))
   }
 
-  return { dir, list, read, write, create, remove, rename, pathOf }
+  return { dir, list, outline, read, write, create, remove, rename, pathOf }
 }
 
 export type CanvasStore = ReturnType<typeof createCanvasStore>
