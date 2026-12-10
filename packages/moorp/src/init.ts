@@ -61,7 +61,7 @@ export function runInit(root: string, { force = false }: { force?: boolean } = {
     result.created.push(isNew ? rel : `${rel} (Moorp section)`)
   }
 
-  if (!deps['@moorp/vue']) result.notes.push('Install the Vue adapter: `npm i -D @moorp/vue@alpha` (or pnpm/yarn add -D).')
+  if (!deps['@moorp/vue']) result.notes.push('Install the Vue adapter: `npm i -D @moorp/vue` (or pnpm/yarn add -D).')
   if (!deps['vue-router']) result.notes.push('Prototypes run on vue-router: `npm i vue-router` to use the Prototype tab.')
   if (!deps.vite) result.notes.push('No "vite" dependency found: Moorp runs on your Vite dev server.')
   if (!deps['@vitejs/plugin-vue']) result.notes.push('No "@vitejs/plugin-vue" found: Vue components will not compile in previews.')

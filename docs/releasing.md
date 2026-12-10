@@ -1,6 +1,8 @@
 # Releasing
 
-All four packages are versioned together and published in dependency order. While the project is alpha, every version is `0.1.0-alpha.N` and published under the `alpha` dist-tag (set in each package's `publishConfig`), so `npm i moorp@alpha` works and `latest` stays untouched. `moorp@latest` is still the `0.0.0` name-reservation placeholder.
+All four packages are versioned together and published in dependency order, under the `latest` dist-tag (set in each package's `publishConfig`), so a plain `npm i -D moorp @moorp/vue` installs them. Moorp is `0.x`: a minor version (0.2 → 0.3) may change file formats or APIs, and its entry under History says what changed and how to migrate. Patch versions (0.2.0 → 0.2.1) are fixes only.
+
+Until `0.1.0-alpha.1` the packages were published under the `alpha` tag while `moorp@latest` was a `0.0.0` name-reservation placeholder. `0.2.0` was the first release under `latest`.
 
 ## Before publishing
 
@@ -8,19 +10,19 @@ All four packages are versioned together and published in dependency order. Whil
 pnpm release:check
 ```
 
-This builds, typechecks and tests everything, packs the four packages into `dist-release/`, inspects each tarball, installs them into a clean temporary project and runs `moorp init` and `moorp dev` against it, once next to Vite 6 and once next to the newest Vite, with no peer-dependency overrides (a fresh `npm install vite` must be able to sit next to `moorp`). Inspected for each tarball: the version, the MIT license field and file, `private` absent, `publishConfig` (public, alpha tag), no leftover `workspace:` ranges, the entry file, only `dist`, `LICENSE`, `README.md` and `package.json` inside, and (for `moorp`) an executable bin. It ends by printing the publish commands.
+This builds, typechecks and tests everything, packs the four packages into `dist-release/`, inspects each tarball, installs them into a clean temporary project and runs `moorp init` and `moorp dev` against it, once next to Vite 6 and once next to the newest Vite, with no peer-dependency overrides (a fresh `npm install vite` must be able to sit next to `moorp`). Inspected for each tarball: the version, the MIT license field and file, `private` absent, `publishConfig` (public, latest tag), no leftover `workspace:` ranges, the entry file, only `dist`, `LICENSE`, `README.md` and `package.json` inside, and (for `moorp`) an executable bin. It ends by printing the publish commands.
 
 CI (GitHub Actions) runs build, typecheck and tests on every push; it does not run the release check.
 
 ## Publishing
 
-You need to be logged in (`npm login`) with 2FA on the account, and to be an owner of the `@moorp` organization. Publish the tarballs the check produced (not `npm publish` from a package folder: only `pnpm pack` rewrites `workspace:*` to real versions). Run these from the repository root. The path must start with `./`, otherwise npm reads `dist-release/...` as a GitHub `owner/repo` and fails with "Repository not found". Pass `--tag alpha` explicitly: for a tarball npm ignores `publishConfig.tag` and would publish under `latest`.
+You need to be logged in (`npm login`) with 2FA on the account, and to be an owner of the `@moorp` organization. Publish the tarballs the check produced (not `npm publish` from a package folder: only `pnpm pack` rewrites `workspace:*` to real versions). Run these from the repository root. The path must start with `./`, otherwise npm reads `dist-release/...` as a GitHub `owner/repo` and fails with "Repository not found". Pass `--tag` explicitly: for a tarball npm ignores `publishConfig.tag`. (It would default to `latest` anyway, but a release under another tag, a beta say, needs it.)
 
 ```bash
-npm publish ./dist-release/moorp-core-0.1.0-alpha.1.tgz --tag alpha
-npm publish ./dist-release/moorp-vue-0.1.0-alpha.1.tgz --tag alpha
-npm publish ./dist-release/moorp-shell-0.1.0-alpha.1.tgz --tag alpha
-npm publish ./dist-release/moorp-0.1.0-alpha.1.tgz --tag alpha
+npm publish ./dist-release/moorp-core-0.2.0.tgz --tag latest
+npm publish ./dist-release/moorp-vue-0.2.0.tgz --tag latest
+npm publish ./dist-release/moorp-shell-0.2.0.tgz --tag latest
+npm publish ./dist-release/moorp-0.2.0.tgz --tag latest
 ```
 
 Order matters: `@moorp/vue` and `@moorp/shell` depend on `@moorp/core`, and `moorp` depends on `@moorp/core` and `@moorp/shell`, all pinned to the exact version. Each command asks you to confirm in the browser.
@@ -30,16 +32,16 @@ Order matters: `@moorp/vue` and `@moorp/shell` depend on `@moorp/core`, and `moo
 Check the registry, then install from it in a clean folder (a Vue 3 + Vite project):
 
 ```bash
-npm view moorp@alpha version
-npm i -D moorp@alpha @moorp/vue@alpha
+npm view moorp version
+npm i -D moorp @moorp/vue
 npx moorp init && npx moorp dev
 ```
 
-npm can take a few minutes to make a new version available. A version cannot be re-published once used, and unpublishing is limited, so fix problems by publishing the next `alpha.N`.
+npm can take a few minutes to make a new version available. A version cannot be re-published once used, and unpublishing is limited, so fix problems by publishing the next patch version.
 
 ## Next version
 
-Bump `version` in all four `package.json` files to the same value (for example `0.1.0-alpha.2`), run `pnpm install` (the lockfile follows), run `pnpm release:check`, commit, and publish again. For a stable release, change `publishConfig.tag` to `latest` and the version to `0.1.0`.
+Bump `version` in all four `package.json` files to the same value (`0.2.1` for fixes, `0.3.0` when something changes), run `pnpm install` (the lockfile follows), add an entry under History, run `pnpm release:check`, commit, and publish again. To try a version out first without moving `latest`, publish it as a prerelease (`0.3.0-beta.0`) with `--tag beta` and `publishConfig.tag` set to match.
 
 ## Troubleshooting
 
@@ -47,7 +49,7 @@ Bump `version` in all four `package.json` files to the same value (for example `
 - `E404 ... /-/v1/done?authId=...` right after "Press ENTER to open in the browser": the browser approval was not completed in time (or another command was started meanwhile), and nothing was published. Run the same command again, press Enter, approve straight away, and wait for the `+ name@version` line before the next one. `npm login` first if it keeps failing.
 - A new version can return 404 from `npm view` for a few minutes after `+ name@version`; wait and retry. For `alpha.1` the packages became visible about 5 to 15 minutes after publishing, and not at the same time: `@moorp/shell` (the largest) came last. `moorp` pins the shell, so install from the registry only once all four show the new version (`npm view <name> dist-tags`, or the raw `https://registry.npmjs.org/<name>` data to bypass npm's cache).
 - Every package also lists a `0.0.0-stage` version that was not published by us; it appeared at the first publish of each package and can be ignored.
-- npm sets `latest` on a package's first publish even with `--tag alpha`, so the three `@moorp/*` packages show `latest` as the alpha. `moorp@latest` stays `0.0.0` until a stable release, which is why installs use `moorp@alpha`.
+- Before `0.2.0`: npm set `latest` on each package's first publish even with `--tag alpha`, so the three `@moorp/*` packages had `latest` at `0.1.0-alpha.0`, while `moorp@latest` was `0.0.0`. Publishing `0.2.0` under `latest` moves all four; the `alpha` tag stays at `0.1.0-alpha.1`.
 
 ## History
 
@@ -55,3 +57,9 @@ Bump `version` in all four `package.json` files to the same value (for example `
 - `0.1.0-alpha.1`: fixes found by trying the published alpha in a fresh project. `moorp` now installs next to Vite 7 and 8 (the peer range was `^5 || ^6`, so a new project failed with `ERESOLVE`), `setup` in `.visual-canvas/preview.ts` receives `{ frameId, scenario, props }`, and design frames have a Scenario field. The release check now installs against the newest Vite too, so this cannot regress unnoticed.
 
   Published 2026-11-03 and verified from the registry: in a brand-new project on Vite 8.3.5 (`@vitejs/plugin-vue` 6.0.10), `npm i -D moorp@alpha @moorp/vue@alpha` installed with no flags, and `moorp init` and `moorp dev` worked with Pinia, vue-i18n and vue-router, a per-frame locale from the Scenario field, and independent store state per frame.
+- `0.2.0`: the first release under `latest`, so `npm i -D moorp @moorp/vue` installs it without a tag.
+  - **Prototype and Data workspaces**, from a Design / Prototype / Data menu at the top left of the shell. Prototypes live in `.visual-canvas/prototypes/<name>.json` (routes, layout, start route) and run as a working app with vue-router. Data edits the mock tables in `.visual-canvas/data/*.json`. `useTable()` in `@moorp/vue` lets a running prototype add, edit and delete rows without writing the files.
+  - **`moorp init`** also writes `.visual-canvas/PROTOTYPING.md`, the guide Claude Code and Codex follow to turn designed screens into a prototype, and adds a pointer to it in `AGENTS.md` / `CLAUDE.md`.
+  - **Canvas:** smoother panning and zooming, the wheel pans over frames (only the selected frame scrolls its content), smaller frame titles that shrink when zoomed out, selection shown on the title, rounded previews.
+  - **Breaking:** the `prototype` frame type is gone, and canvases that still have one no longer validate. Move each such frame's `routes`, `source` (now `layout`) and `url` (now `start`) into a prototype file and delete the frame. The preview protocol's `init` message is for design frames only.
+  - **Fixes:** outside edits to a canvas or table that match an earlier save are no longer ignored, Space for the hand tool no longer moves frames, opening a source falls back to installed editors when `code` is not on PATH.
