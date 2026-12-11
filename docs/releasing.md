@@ -19,10 +19,10 @@ CI (GitHub Actions) runs build, typecheck and tests on every push; it does not r
 You need to be logged in (`npm login`) with 2FA on the account, and to be an owner of the `@moorp` organization. Publish the tarballs the check produced (not `npm publish` from a package folder: only `pnpm pack` rewrites `workspace:*` to real versions). Run these from the repository root. The path must start with `./`, otherwise npm reads `dist-release/...` as a GitHub `owner/repo` and fails with "Repository not found". Pass `--tag` explicitly: for a tarball npm ignores `publishConfig.tag`. (It would default to `latest` anyway, but a release under another tag, a beta say, needs it.)
 
 ```bash
-npm publish ./dist-release/moorp-core-0.2.0.tgz --tag latest
-npm publish ./dist-release/moorp-vue-0.2.0.tgz --tag latest
-npm publish ./dist-release/moorp-shell-0.2.0.tgz --tag latest
-npm publish ./dist-release/moorp-0.2.0.tgz --tag latest
+npm publish ./dist-release/moorp-core-0.3.0.tgz --tag latest
+npm publish ./dist-release/moorp-vue-0.3.0.tgz --tag latest
+npm publish ./dist-release/moorp-shell-0.3.0.tgz --tag latest
+npm publish ./dist-release/moorp-0.3.0.tgz --tag latest
 ```
 
 Order matters: `@moorp/vue` and `@moorp/shell` depend on `@moorp/core`, and `moorp` depends on `@moorp/core` and `@moorp/shell`, all pinned to the exact version. Each command asks you to confirm in the browser.
@@ -63,3 +63,10 @@ Bump `version` in all four `package.json` files to the same value (`0.2.1` for f
   - **Canvas:** smoother panning and zooming, the wheel pans over frames (only the selected frame scrolls its content), smaller frame titles that shrink when zoomed out, selection shown on the title, rounded previews.
   - **Breaking:** the `prototype` frame type is gone, and canvases that still have one no longer validate. Move each such frame's `routes`, `source` (now `layout`) and `url` (now `start`) into a prototype file and delete the frame. The preview protocol's `init` message is for design frames only.
   - **Fixes:** outside edits to a canvas or table that match an earlier save are no longer ignored, Space for the hand tool no longer moves frames, opening a source falls back to installed editors when `code` is not on PATH.
+- `0.3.0`: notes, a frame picker and frame types you can switch. Nothing breaks: 0.2 ignores the new `annotations` field, and canvases made with 0.2 open unchanged.
+  - **Notes on frames:** press `C` and click a frame to pin a note, with replies, author (from `git config user.name`) and time. A note can be marked completed: it leaves the canvas and stays in the properties panel. Notes are saved as `annotations` in the canvas file, and `PROTOTYPING.md` tells AI assistants to treat open notes as requirements and reply when done.
+  - **Frame picker (`+` or `F`):** the Component tab lists the project's `.vue` files by folder, with the components already on the canvas first, and searches them. The Page tab lists prototype screens and the app's own pages, read from its running vue-router. Both start with an empty frame. New frames go next to the selection instead of on top of other frames.
+  - **Frame type:** a Type switch in the panel turns a frame into a component or page frame. A page frame can now have no URL yet.
+  - **Frames:** a 1px outline shows the frame edge when the design background matches the canvas, in light and dark.
+  - **Fix:** a frame's Background is no longer hidden behind the app's own `body` background (`@moorp/vue`).
+  - **Server:** `GET /__moorp/api/sources` lists the project's `.vue` file names, skipping `node_modules`, build output and hidden folders; file contents are never read.

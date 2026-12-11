@@ -1,6 +1,6 @@
 {
   "name": "@moorp/shell",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "The Moorp canvas app (sidebar, infinite canvas, properties panel), built to static files and served by the moorp CLI.",
   "license": "MIT",
   "type": "module",
