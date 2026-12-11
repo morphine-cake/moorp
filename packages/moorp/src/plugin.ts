@@ -1,5 +1,7 @@
 import { scanColorTokens } from './color-tokens.ts'
+import { execFileSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
+import os from 'node:os'
 import type { ServerResponse } from 'node:http'
 import { createRequire } from 'node:module'
 import path from 'node:path'
@@ -11,6 +13,22 @@ import { checkFrame } from './frame-check.ts'
 import { HttpError, assertSameOrigin, assertSameOriginJson, readJson, send } from './http.ts'
 import { openInEditor } from './open-source.ts'
 import { serveStatic } from './static.ts'
+import { listSources } from './sources.ts'
+
+/** The name notes are signed with: the project's `git config user.name`, else the OS user. Read once per server. */
+function authorName(root: string): string {
+  try {
+    const name = execFileSync('git', ['config', 'user.name'], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 2000 }).trim()
+    if (name) return name
+  } catch {
+    /* not a git repository, or git is missing */
+  }
+  try {
+    return os.userInfo().username
+  } catch {
+    return ''
+  }
+}
 
 export type MoorpOptions = {
   /** Framework adapter package that provides `startPreview`. */
@@ -57,6 +75,7 @@ function hasPackage(root: string, name: string): boolean {
 export function moorp(options: MoorpOptions = {}): Plugin {
   const adapter = options.adapter ?? '@moorp/vue'
   let root = process.cwd()
+  let user: string | undefined
   const previewSetup = () => ['preview.ts', 'preview.js'].map((f) => path.join(root, '.visual-canvas', f)).find((f) => existsSync(f))
 
   return {
@@ -136,8 +155,9 @@ startPreview({
       async function api(route: string, url: URL, req: import('node:http').IncomingMessage, res: ServerResponse) {
         const method = req.method ?? 'GET'
         const p = url.searchParams.get('path')
-        if (route === '/api/info' && method === 'GET') return send(res, 200, { root: path.basename(root), adapter, hasPreviewSetup: !!previewSetup() })
+        if (route === '/api/info' && method === 'GET') return send(res, 200, { root: path.basename(root), adapter, hasPreviewSetup: !!previewSetup(), user: (user ??= authorName(root)) })
         if (route === '/api/canvases' && method === 'GET') return send(res, 200, { canvases: store.list() })
+        if (route === '/api/sources' && method === 'GET') return send(res, 200, { sources: listSources(root) })
         if (route === '/api/outline' && method === 'GET') return send(res, 200, { outline: store.outline() })
         if (route === '/api/color-tokens' && method === 'GET') return send(res, 200, { tokens: scanColorTokens(root) })
         if (route === '/api/frame-check' && method === 'GET') {

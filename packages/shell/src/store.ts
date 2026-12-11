@@ -1,8 +1,11 @@
 import { computed, nextTick, reactive, watch } from 'vue'
-import { duplicateFrame, isValidCanvasPath, nextFrameId, type Canvas, type Frame, type Presentation } from '@moorp/core'
+import { duplicateFrame, isValidCanvasPath, nextAnnotationId, nextFrameId, type Annotation, type Canvas, type Frame, type Presentation, type SourceRef } from '@moorp/core'
 import { api, subscribe, type FileEvents, type Info, type OutlineFrame } from './api'
 import type { Action } from './shortcuts.ts'
 import { createUndoStack } from './undo.ts'
+import { frameNameFor, pageNameFor } from './frame-names.ts'
+
+export { frameNameFor }
 
 type View = { tx: number; ty: number; s: number }
 
@@ -24,6 +27,12 @@ export const state = reactive({
   hideUI: false,
   /** A frame id whose title should switch to rename mode (Cmd+R). */
   renaming: null as string | null,
+  /** Annotate mode (C, as Figma's comment tool): a click on a frame pins a note there. */
+  annotating: false,
+  /** The note whose editor is open. */
+  note: null as { frame: string; id: string; fresh?: boolean } | null,
+  /** The frame picker: adding a frame (+ or F), or choosing what a frame shows (beside its File / URL field). */
+  picker: null as null | { frameId?: string; tab: 'component' | 'page' },
   canUndo: false,
   canRedo: false,
   error: '',
@@ -55,6 +64,7 @@ export function beginGesture() {
 function applySnapshot(json: string) {
   state.canvas = JSON.parse(json) as Canvas
   if (state.selected && !state.canvas.frames.some((f) => f.id === state.selected)) state.selected = null
+  if (state.note && !findNote(state.note.frame, state.note.id)) state.note = null
   syncHistory()
   scheduleSave()
 }
@@ -313,19 +323,96 @@ function mutate(fn: (c: Canvas) => void, { immediate = true, history: record = t
   immediate ? scheduleSave() : undefined
 }
 
-export function addFrame(type: Frame['type']) {
+/** A frame's size on the canvas: as rendered when it is on screen, else from its fixed size. */
+function frameSize(f: Frame): { w: number; h: number } {
+  const body = document.querySelector<HTMLElement>(`.frame[data-id="${f.id}"] .body`)
+  return {
+    w: body?.offsetWidth || (typeof f.width === 'number' ? f.width : 400),
+    h: body?.offsetHeight || (typeof f.height === 'number' ? f.height : 240),
+  }
+}
+
+/**
+ * Where a new frame goes: right of the selected frame; else the middle of the view if that space is free; else right
+ * of all frames, so a new frame never lands on top of another.
+ */
+function placeNewFrame(c: Canvas, size: { w: number; h: number }): { x: number; y: number } {
+  const gap = 80
+  const sel = c.frames.find((f) => f.id === state.selected)
+  if (sel) return { x: Math.round(sel.x + frameSize(sel).w + gap), y: sel.y }
+  const { w, h } = state.viewport
+  const { tx, ty, s } = state.view
+  const x = Math.round((w / 2 - tx) / s - size.w / 2)
+  const y = Math.round((h / 2 - ty) / s - size.h / 2)
+  const boxes = c.frames.map((f) => ({ f, ...frameSize(f) }))
+  const free = boxes.every((b) => x + size.w + gap / 2 <= b.f.x || b.f.x + b.w + gap / 2 <= x || y + size.h + gap / 2 <= b.f.y - 28 || b.f.y + b.h + gap / 2 <= y - 28)
+  if (free || !boxes.length) return { x, y }
+  return { x: Math.round(Math.max(...boxes.map((b) => b.f.x + b.w)) + gap), y: Math.min(...boxes.map((b) => b.f.y)) }
+}
+
+/** Add a frame, bound to a component (design) or a URL (page) when one is given. */
+export function addFrame(type: Frame['type'], init: { source?: SourceRef; url?: string } = {}) {
+  let id = ''
   mutate((c) => {
-    const { w, h } = state.viewport
-    const { tx, ty, s } = state.view
-    const offset = (c.frames.length % 8) * 24
-    const x = Math.round((w / 2 - tx) / s - 60 + offset)
-    const y = Math.round((h / 2 - ty) / s - 40 + offset)
+    const { x, y } = placeNewFrame(c, type === 'design' ? { w: 320, h: 200 } : { w: 375, h: 640 })
     const frame: Frame =
       type === 'design'
-        ? { id: nextFrameId(c), name: 'Component', type, source: null, x, y, width: 'hug', height: 'hug' }
-        : { id: nextFrameId(c), name: 'Page', type, source: null, url: '/', x, y, width: 375, height: 640 }
+        ? { id: nextFrameId(c), name: init.source ? frameNameFor(init.source.file) : 'Component', type, source: init.source ?? null, x, y, width: 'hug', height: 'hug' }
+        : { id: nextFrameId(c), name: pageNameFor(init.url ?? '/'), type, source: null, url: init.url ?? '/', x, y, width: 375, height: 640 }
     c.frames.push(frame)
-    state.selected = frame.id
+    state.selected = id = frame.id
+  })
+  // Show it if it landed off screen (it is measured once rendered).
+  void nextTick(() => requestAnimationFrame(() => id && revealFrame(id)))
+}
+
+/** Bind a component to an empty design frame, naming the frame after it if it still has the default name. */
+/** A frame still has the name it was given automatically, so binding it may rename it. */
+function autoNamed(f: Frame): boolean {
+  return f.name === 'Component' || f.name === 'Page' || (f.type === 'page' && !!f.url && (f.name === f.url || f.name === pageNameFor(f.url))) || (!!f.source && f.name === frameNameFor(f.source.file))
+}
+
+/** Make a frame show a component (a page frame becomes a component frame). */
+export function bindSource(frameId: string, file: string) {
+  mutate((c) => {
+    const f = c.frames.find((x) => x.id === frameId)
+    if (!f) return
+    const rename = autoNamed(f)
+    f.type = 'design'
+    f.source = { file }
+    delete f.url
+    if (rename) f.name = frameNameFor(file)
+  })
+}
+
+/** Make a frame show a page of the app (a component frame becomes a page frame). */
+export function bindPage(frameId: string, url: string) {
+  mutate((c) => {
+    const f = c.frames.find((x) => x.id === frameId)
+    if (!f) return
+    const rename = autoNamed(f)
+    const wasDesign = f.type === 'design'
+    f.type = 'page'
+    f.source = null
+    f.url = url
+    if (wasDesign && f.width === 'hug') f.width = 375
+    if (wasDesign && f.height === 'hug') f.height = 640
+    if (rename) f.name = pageNameFor(url)
+  })
+}
+
+/** Switch a frame between component and page. It keeps its place and size; what it shows is cleared. */
+export function setFrameType(frameId: string, type: Frame['type']) {
+  const f = state.canvas?.frames.find((x) => x.id === frameId)
+  if (!f || f.type === type) return
+  if (type === 'page') return bindPage(frameId, '') // choose the page later
+  mutate((c) => {
+    const g = c.frames.find((x) => x.id === frameId)!
+    const rename = autoNamed(g)
+    g.type = 'design'
+    g.source = null
+    delete g.url
+    if (rename) g.name = 'Component'
   })
 }
 
@@ -360,6 +447,132 @@ export function patchFrame(id: string, patch: Partial<Omit<Frame, 'id' | 'presen
       else delete f.presentation
     }
   }, { immediate: persist, history: persist })
+}
+
+// ---- notes (annotations pinned to a point in a frame) -----------------------------------------
+
+function findNote(frameId: string, id: string): Annotation | undefined {
+  return state.canvas?.frames.find((f) => f.id === frameId)?.annotations?.find((a) => a.id === id)
+}
+
+/** Pin a new, empty note at a point in a frame (frame pixels) and open its editor. */
+export function addNote(frameId: string, x: number, y: number) {
+  closeNote()
+  mutate((c) => {
+    const f = c.frames.find((x) => x.id === frameId)
+    if (!f) return
+    const note: Annotation = { id: nextAnnotationId(f), x: Math.round(x), y: Math.round(y), text: '', ...byline() }
+    ;(f.annotations ??= []).push(note)
+    state.selected = frameId
+    state.note = { frame: frameId, id: note.id, fresh: true }
+    noteTyped = false
+    // Not saved yet: the file gets the note with its first character, and a note closed empty never reaches it.
+  }, { immediate: false })
+}
+
+/** Signs a note or reply: the dev server's user (git user.name) and the time. */
+function byline(): { author?: string; at: string } {
+  const author = state.info?.user?.trim()
+  return { ...(author ? { author } : {}), at: new Date().toISOString() }
+}
+
+/** The new note's first message is written: from now on its editor shows the thread with a reply box. */
+export function postNote() {
+  if (!state.note) return
+  const note = findNote(state.note.frame, state.note.id)
+  if (!note?.text.trim()) return
+  // Typing already saved the text; signing it again stamps the time it was posted.
+  mutate(() => Object.assign(note, { text: note.text.trim(), ...byline() }), { history: false })
+  state.note = { ...state.note, fresh: false }
+  commit()
+}
+
+export function addReply(frameId: string, id: string, text: string) {
+  const body = text.trim()
+  if (!body) return
+  mutate(() => {
+    const note = findNote(frameId, id)
+    if (note) (note.replies ??= []).push({ text: body, ...byline() })
+  })
+}
+
+/** Change a message's text: `index` -1 is the note itself, otherwise a reply. */
+export function editMessage(frameId: string, id: string, index: number, text: string) {
+  const body = text.trim()
+  if (!body) return
+  mutate(() => {
+    const note = findNote(frameId, id)
+    const target = index < 0 ? note : note?.replies?.[index]
+    if (target) target.text = body
+  })
+}
+
+/** Mark a note completed (hidden on the canvas, listed in the panel) or open it again. */
+export function setNoteDone(frameId: string, id: string, done: boolean) {
+  if (done && state.note?.frame === frameId && state.note.id === id) state.note = null
+  mutate(() => {
+    const note = findNote(frameId, id)
+    if (!note) return
+    if (done) note.done = (({ author, at }) => (author ? { author, at } : { at }))(byline())
+    else delete note.done
+  })
+}
+
+export function removeReply(frameId: string, id: string, index: number) {
+  mutate(() => {
+    const note = findNote(frameId, id)
+    if (!note?.replies) return
+    note.replies.splice(index, 1)
+    if (!note.replies.length) delete note.replies
+  })
+}
+
+let noteTyped = false
+/** Typing in the open note: one undo step per editing session, none for a new note (adding it was the step). */
+export function typeNote(frameId: string, id: string, text: string) {
+  if (!noteTyped) {
+    noteTyped = true
+    if (!state.note?.fresh) snapshot()
+  }
+  mutate(() => {
+    const note = findNote(frameId, id)
+    if (note) note.text = text
+  }, { history: false })
+}
+
+/** Change a note's text or position. Pass `save: false` while dragging and call `commit()` when the gesture ends. */
+export function patchNote(frameId: string, id: string, patch: Partial<Omit<Annotation, 'id'>>, { save: persist = true } = {}) {
+  mutate(() => {
+    const note = findNote(frameId, id)
+    if (note) Object.assign(note, patch)
+  }, { immediate: persist, history: persist })
+}
+
+export function removeNote(frameId: string, id: string, { history = true } = {}) {
+  mutate((c) => {
+    const f = c.frames.find((x) => x.id === frameId)
+    if (!f?.annotations) return
+    f.annotations = f.annotations.filter((a) => a.id !== id)
+    if (!f.annotations.length) delete f.annotations
+    if (state.note?.frame === frameId && state.note.id === id) state.note = null
+  }, { history })
+}
+
+export function openNote(frameId: string, id: string) {
+  if (state.note && (state.note.frame !== frameId || state.note.id !== id)) closeNote()
+  state.selected = frameId
+  state.note = { frame: frameId, id }
+  noteTyped = false
+}
+
+/** Close the open note's editor. A note left empty is removed (it never held anything worth an undo step). */
+export function closeNote() {
+  const open = state.note
+  if (!open) return
+  state.note = null
+  const note = findNote(open.frame, open.id)
+  if (note && !note.text.trim()) removeNote(open.frame, open.id, { history: false })
+  commit()
 }
 
 /** Open a frame's bound source file in the editor (the panel and the frame bar both use this). */
@@ -455,7 +668,14 @@ export function runAction(a: Action) {
     case 'paste': return pasteFrame()
     case 'rename': return void (state.renaming = state.selected)
     case 'delete': return state.selected ? removeFrame(state.selected) : undefined
-    case 'deselect': return void (state.selected = null)
+    case 'deselect':
+      // Esc steps back one level: the open note, then annotate mode, then the selection.
+      if (state.note) return closeNote()
+      if (state.annotating) return void (state.annotating = false)
+      return void (state.selected = null)
+    case 'annotate':
+      closeNote()
+      return void (state.annotating = !state.annotating)
     case 'nudge': return nudgeSelected(a.dx, a.dy)
     case 'next': return cycleSelection(1)
     case 'previous': return cycleSelection(-1)
@@ -465,7 +685,7 @@ export function runAction(a: Action) {
     case 'zoomIn': return setScale(state.view.s * 1.25)
     case 'zoomOut': return setScale(state.view.s / 1.25)
     case 'toggleUI': return void (state.hideUI = !state.hideUI)
-    case 'addFrame': return addFrame('design')
+    case 'addFrame': return void (state.picker = state.picker && !state.picker.frameId ? null : { tab: 'component' })
   }
 }
 

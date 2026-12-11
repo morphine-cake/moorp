@@ -77,6 +77,12 @@
   border-radius: calc(4px / var(--s));
 }
 
+/* A hairline just outside every preview (1px on screen at any zoom), so a frame's edge shows even when its
+   background matches the canvas. Outside, as a shadow: it never covers or shifts the component. */
+.body iframe {
+  box-shadow: 0 0 0 calc(1px / var(--s)) var(--border-base);
+}
+
 /* Messages drawn over a frame's preview. Sized for the zoom so text stays readable. */
 .overlay {
   position: absolute;
@@ -143,4 +149,87 @@
 .frame .shield {
   position: absolute;
   inset: 0;
+}
+
+/* ---- Notes (annotations) ---------------------------------------------------------------------------------------
+   Pinned at a point in the frame, drawn over the preview. Like frame titles they keep their on-screen size at normal
+   zoom and shrink when zoomed far out (`--k`), and they hide with the titles. */
+
+/* Annotate mode: the whole preview takes the press that places a note. */
+.frame .catcher {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  cursor: crosshair;
+}
+.frame .note {
+  position: absolute;
+  width: 0;
+  height: 0;
+  z-index: 3;
+}
+.frame .note.open {
+  z-index: 4;
+}
+.note-scale {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform: scale(calc(var(--k, 1) / var(--s)));
+  transform-origin: 0 0;
+}
+/* A speech-bubble pin whose sharp corner (bottom left) is the point it marks. */
+.note-pin {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  display: grid;
+  place-items: center;
+  min-width: 24px;
+  height: 24px;
+  padding: 0 7px;
+  border-radius: 12px 12px 12px 2px;
+  background: var(--brand-bg);
+  color: #fff;
+  font: 600 11px/1 var(--font-sans, system-ui);
+  box-shadow: 0 0 0 1.5px #fff, 0 2px 6px rgb(0 0 0 / 0.25);
+  cursor: pointer;
+  user-select: none;
+  touch-action: none;
+}
+.note-pin:hover,
+.note.open .note-pin {
+  filter: brightness(1.12);
+}
+/* A completed note, shown only while opened from the panel. */
+.note.done .note-pin {
+  background: var(--neutral-500, #737373);
+}
+.note-preview,
+.note-card {
+  position: absolute;
+  left: 32px;
+  bottom: 0;
+  width: 280px;
+}
+.note-preview {
+  display: none;
+  padding: 8px 10px;
+  border-radius: 10px;
+  font-size: 12px;
+  line-height: 16px;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}
+.note-preview p {
+  white-space: pre-wrap;
+}
+.note:hover .note-preview {
+  display: block;
+}
+.host.dragging .note-preview {
+  display: none;
+}
+.host.no-titles .frame .note {
+  display: none;
 }

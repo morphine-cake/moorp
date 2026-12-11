@@ -32,6 +32,11 @@ One file per prototype: `.visual-canvas/prototypes/<Name>.json`
 1. **Find the screens.** Read the canvas files the designer points you to (or all of them). Each design frame has a
    `source` (the component) and often `props` / `scenario` showing a state. Frames of the same component in
    different states are one screen, not several.
+   Frames can also carry **notes** (`annotations`): text the designer pinned at a point in the frame (`x`, `y` in
+   the frame's own pixels, from its top left) saying what that spot should do or show. Treat notes as requirements.
+   A note can have an `author`, a time (`at`) and `replies`: read the whole thread, since a later reply can
+   change or settle the request. If a note is unclear or contradicts the design, ask instead of guessing.
+   A note with `done` was marked completed by someone: skip it.
 2. **Screens become routes. Modals, dialogs, drawers, toasts do not.** Open them from the screen that triggers them
    with local state (`const open = ref(false)`), rendered by that screen (or the layout, if shared).
 3. **Navigation:** replace placeholder links and buttons with `<RouterLink to="…">`, `router.push(…)` and
@@ -61,3 +66,7 @@ people.splice(people.findIndex((p) => p.id === id), 1)   // delete
 - The prototype file is valid (Moorp shows problems in the Prototype tab's panel).
 - Open `/__moorp/#prototype?name=<Name>` on the dev server, or `/__moorp/preview.html?prototype=<Name>` for the app alone.
 - Click through every screen; open every modal; submit every form.
+- Every note on the frames you wired is handled. Reply on each one in the canvas file so the designer sees it on
+  the canvas: append `{ "text": "Done: …", "author": "Claude Code", "at": "<ISO date-time>" }` to its `replies`
+  (your own name as the author). For a note you could not handle, reply why. Do not set `done` yourself: the
+  designer marks a note completed after checking your work.

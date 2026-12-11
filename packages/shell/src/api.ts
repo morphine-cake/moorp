@@ -16,7 +16,8 @@ const json = (method: string, body?: unknown): RequestInit => ({
 })
 const q = (path: string) => `?path=${encodeURIComponent(path)}`
 
-export type Info = { root: string; adapter: string; hasPreviewSetup: boolean }
+/** `user`: the name notes are signed with (git user.name, else the OS user; empty if neither is known). */
+export type Info = { root: string; adapter: string; hasPreviewSetup: boolean; user?: string }
 export type OutlineFrame = { id: string; name: string; type: FrameType }
 export type TableInfo = { name: string; rows: number }
 export type FrameCheck = { embeddable: boolean; reason: string; checked?: boolean }
@@ -26,6 +27,8 @@ export const api = {
   list: () => request<{ canvases: string[] }>('/canvases').then((r) => r.canvases),
   /** Frame names and types of every canvas, for the sidebar's layer list. */
   colorTokens: () => request<{ tokens: { name: string; value: string; file: string }[] }>('/color-tokens').then((r) => r.tokens),
+  /** The project's .vue files (paths from the project root), for the frame picker. */
+  sources: () => request<{ sources: string[] }>('/sources').then((r) => r.sources),
   outline: () => request<{ outline: Record<string, OutlineFrame[]> }>('/outline').then((r) => r.outline),
   get: (path: string) => request<{ canvas: Canvas | null; errors: string[] }>('/canvas' + q(path)),
   save: (path: string, canvas: Canvas) => request<{ ok: true }>('/canvas' + q(path), json('PUT', canvas)),

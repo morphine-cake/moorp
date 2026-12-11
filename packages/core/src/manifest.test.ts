@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { createEmptyCanvas, duplicateFrame, isValidCanvasPath, nextFrameId, validateCanvas } from './manifest.ts'
+import { createEmptyCanvas, duplicateFrame, isValidCanvasPath, nextAnnotationId, nextFrameId, validateCanvas } from './manifest.ts'
 
 test('empty canvas is valid', () => {
   assert.deepEqual(validateCanvas(createEmptyCanvas()), [])
@@ -72,4 +72,46 @@ test('scenario must be a string when present', () => {
   const frame = { id: 'frame-1', name: 'A', type: 'design', source: null, x: 0, y: 0, width: 'hug', height: 'hug' }
   assert.deepEqual(validateCanvas({ version: 1, frames: [{ ...frame, scenario: 'tr' }] }), [])
   assert.equal(validateCanvas({ version: 1, frames: [{ ...frame, scenario: 3 }] }).length, 1)
+})
+
+test('annotations: valid notes pass, bad ones are named', () => {
+  const frame = { id: 'frame-1', name: 'A', type: 'design', source: null, x: 0, y: 0, width: 'hug', height: 'hug' }
+  const ok = [{ id: 'note-1', x: 10, y: 20, text: 'Empty state goes here' }]
+  assert.deepEqual(validateCanvas({ version: 1, frames: [{ ...frame, annotations: ok }] }), [])
+  assert.deepEqual(validateCanvas({ version: 1, frames: [{ ...frame, annotations: [] }] }), [])
+  const bad = validateCanvas({ version: 1, frames: [{ ...frame, annotations: [{ id: 'x', x: '1', y: 2 }, { id: 'note-2', x: 0, y: 0, text: '' }, { id: 'note-2', x: 0, y: 0, text: '' }] }] })
+  assert.deepEqual(bad, [
+    'frames[0].annotations[0].id must match note-<n>',
+    'frames[0].annotations[0].x must be a number',
+    'frames[0].annotations[0].text must be a string',
+    'frames[0].annotations[2].id "note-2" is duplicated',
+  ])
+  assert.equal(validateCanvas({ version: 1, frames: [{ ...frame, annotations: {} }] }).length, 1)
+})
+
+test('next annotation id follows the highest note number', () => {
+  assert.equal(nextAnnotationId({}), 'note-1')
+  assert.equal(nextAnnotationId({ annotations: [{ id: 'note-2', x: 0, y: 0, text: '' }, { id: 'note-7', x: 0, y: 0, text: '' }] }), 'note-8')
+})
+
+test('annotations: author, time and replies', () => {
+  const frame = { id: 'frame-1', name: 'A', type: 'design', source: null, x: 0, y: 0, width: 'hug', height: 'hug' }
+  const note = { id: 'note-1', x: 0, y: 0, text: 'Allow partial payments', author: 'Burak', at: '2026-12-11T10:00:00.000Z' }
+  const replies = [{ text: 'Done in RecordPaymentDialog.vue', author: 'Claude Code', at: '2026-12-11T10:05:00Z' }, { text: 'Thanks' }]
+  assert.deepEqual(validateCanvas({ version: 1, frames: [{ ...frame, annotations: [{ ...note, replies }] }] }), [])
+  const bad = validateCanvas({ version: 1, frames: [{ ...frame, annotations: [{ ...note, author: 3, at: 'yesterday', replies: [{ author: 'x' }] }] }] })
+  assert.deepEqual(bad, [
+    'frames[0].annotations[0].author must be a string',
+    'frames[0].annotations[0].at must be an ISO date-time',
+    'frames[0].annotations[0].replies[0].text must be a string',
+  ])
+})
+
+test('annotations: completed notes', () => {
+  const frame = { id: 'frame-1', name: 'A', type: 'design', source: null, x: 0, y: 0, width: 'hug', height: 'hug' }
+  const note = { id: 'note-1', x: 0, y: 0, text: 'Allow partial payments' }
+  assert.deepEqual(validateCanvas({ version: 1, frames: [{ ...frame, annotations: [{ ...note, done: {} }] }] }), [])
+  assert.deepEqual(validateCanvas({ version: 1, frames: [{ ...frame, annotations: [{ ...note, done: { author: 'Burak', at: '2026-12-11T10:00:00Z' } }] }] }), [])
+  assert.deepEqual(validateCanvas({ version: 1, frames: [{ ...frame, annotations: [{ ...note, done: true }] }] }), ['frames[0].annotations[0].done must be an object'])
+  assert.deepEqual(validateCanvas({ version: 1, frames: [{ ...frame, annotations: [{ ...note, done: { at: 'soon' } }] }] }), ['frames[0].annotations[0].done.at must be an ISO date-time'])
 })

@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
-import { Frame, Maximize, Monitor, Redo2, Undo2 } from 'lucide-vue-next'
-import { addFrame, fitFrames, redo, runAction, state, undo } from '../store'
+import { Maximize, MessageSquarePlus, Plus, Redo2, Undo2 } from 'lucide-vue-next'
+import { fitFrames, redo, runAction, state, undo } from '../store'
 import Button from '@/components/ui/Button.vue'
 import Separator from '@/components/ui/Separator.vue'
 import Tooltip from '@/components/ui/Tooltip.vue'
 import FrameBox from './FrameBox.vue'
+import FramePicker from './FramePicker.vue'
 
 const MIN_ZOOM = 0.02
 /** Frame titles keep their size down to this zoom, then shrink with the frames (so they do not overlap)... */
@@ -142,7 +143,7 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div ref="host" class="host" :class="{ dragging: state.dragging, panning: state.spaceDown, moving, 'no-titles': state.view.s < TITLES_MIN_ZOOM }" @wheel="onWheel" @pointerdown="onPointerDown">
+  <div ref="host" class="host" :class="{ dragging: state.dragging, panning: state.spaceDown, moving, annotating: state.annotating, 'no-titles': state.view.s < TITLES_MIN_ZOOM }" @wheel="onWheel" @pointerdown="onPointerDown">
     <div
       class="world"
       :style="{ transform: `translate(${state.view.tx}px, ${state.view.ty}px) scale(${state.view.s})`, '--s': state.view.s, '--k': titleScale }"
@@ -151,11 +152,26 @@ onUnmounted(() => {
     </div>
 
     <div class="bg-menu shadow-elevation-menu absolute bottom-4 left-1/2 z-10 flex -translate-x-1/2 items-center gap-0.5 rounded-xl p-1">
-      <Tooltip text="Design frame" shortcut="F" side="top">
-        <Button variant="ghost" size="icon-sm" aria-label="Add a design frame" @click="addFrame('design')"><Frame /></Button>
+      <Tooltip text="Add a frame" shortcut="F" side="top">
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-label="Add a frame"
+          data-picker-toggle
+          :aria-expanded="!!state.picker && !state.picker.frameId"
+          :class="state.picker && !state.picker.frameId ? 'bg-black/[0.06] dark:bg-white/10' : ''"
+          @click="runAction({ type: 'addFrame' })"
+        ><Plus /></Button>
       </Tooltip>
-      <Tooltip text="Page frame" side="top">
-        <Button variant="ghost" size="icon-sm" aria-label="Add a page frame" @click="addFrame('page')"><Monitor /></Button>
+      <Tooltip text="Add notes: click on a frame" shortcut="C" side="top">
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-label="Add notes"
+          :aria-pressed="state.annotating"
+          :class="state.annotating ? 'bg-[var(--brand-bg)] text-white hover:bg-[var(--brand-bg)] hover:text-white' : ''"
+          @click="runAction({ type: 'annotate' })"
+        ><MessageSquarePlus /></Button>
       </Tooltip>
       <Separator orientation="vertical" class="mx-1 h-5" />
       <Tooltip text="Undo" shortcut="⌘Z" side="top">
@@ -173,9 +189,11 @@ onUnmounted(() => {
       </Tooltip>
     </div>
 
+    <FramePicker v-if="state.picker" :key="(state.picker.frameId ?? 'add') + state.picker.tab" />
+
     <div v-if="state.canvas && !frames.length" class="pointer-events-none absolute inset-0 grid place-content-center gap-1 p-6 text-center">
       <h2 class="type-heading-2">Empty canvas</h2>
-      <p class="type-body-m fg-ghost max-w-sm">Add a design frame for a component, or a page frame for a running route. Then bind a source in the properties panel.</p>
+      <p class="type-body-m fg-ghost max-w-sm">Press <kbd class="font-sans font-medium">F</kbd> (or + below) to add one of your components, a page of your app, or an empty frame.</p>
     </div>
   </div>
 </template>
