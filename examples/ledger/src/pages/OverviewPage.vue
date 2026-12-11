@@ -53,8 +53,10 @@ const hello = computed(() => (new Date().getHours() < 12 ? 'Good morning' : 'Goo
       </div>
       <div class="bars">
         <div v-for="m in months" :key="m.key" class="bar-col">
-          <span class="amount num">{{ m.total ? money(m.total) : '' }}</span>
-          <div class="bar" :style="{ height: `${Math.max(2, (m.total / peak) * 100)}%` }" />
+          <div class="track">
+            <span class="amount num">{{ m.total ? money(m.total) : '' }}</span>
+            <div class="bar" :style="{ height: `${Math.max(2, (m.total / peak) * 85)}%` }" />
+          </div>
           <span class="month">{{ m.label }}</span>
         </div>
       </div>
@@ -83,8 +85,10 @@ h2 { font-size: 15px; font-weight: 600; }
 .chart { padding: 18px 20px; display: grid; gap: 16px; }
 .chart-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
 .bars { display: grid; grid-template-columns: repeat(6, 1fr); gap: 14px; height: 180px; }
-.bar-col { display: grid; grid-template-rows: auto 1fr auto; align-items: end; gap: 6px; text-align: center; height: 100%; }
-.bar { align-self: end; border-radius: 6px 6px 2px 2px; background: linear-gradient(var(--accent), #6d8cf5); }
+.bar-col { display: flex; flex-direction: column; gap: 6px; text-align: center; min-width: 0; }
+/* The track is a fixed-height flex box, so the bar's percentage height has something to resolve against. */
+.track { flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: flex-end; gap: 6px; }
+.bar { flex: none; border-radius: 6px 6px 2px 2px; background: linear-gradient(var(--accent), #6d8cf5); }
 .amount { font-size: 11px; color: var(--muted); }
 .month { font-size: 12px; color: var(--muted); }
 .recent { display: grid; gap: 12px; }
