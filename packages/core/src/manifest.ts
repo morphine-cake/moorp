@@ -20,6 +20,31 @@ export type Presentation = {
   htmlAttributes?: Record<string, string>
 }
 
+/** A reply in a note's thread. */
+export type AnnotationReply = {
+  text: string
+  /** Who wrote it: a person's name (Moorp uses `git config user.name`) or an assistant's ("Claude Code"). */
+  author?: string
+  /** When it was written, as an ISO 8601 date-time. */
+  at?: string
+}
+
+/** A note pinned to a point in a frame (Figma-style annotation). `x`, `y` are in the frame's own pixels, from its top left. */
+export type Annotation = {
+  /** `note-<n>`, unique within the frame. */
+  id: string
+  x: number
+  y: number
+  text: string
+  author?: string
+  at?: string
+  /** The conversation under the note, oldest first. */
+  replies?: AnnotationReply[]
+  /** Set when someone marks the note completed: who and when. Completed notes are hidden on the canvas and listed in
+   *  the frame's panel. Absent means open. */
+  done?: { author?: string; at?: string }
+}
+
 export type Frame = {
   /** Immutable technical id, e.g. `frame-34`. */
   id: string
@@ -39,6 +64,8 @@ export type Frame = {
   scenario?: string
   /** JSON props passed to the root component of a design frame (for example `{ "isDark": true }`). */
   props?: Record<string, unknown>
+  /** Notes pinned to points in the frame: what a screen should do or show, for designers, developers and AI assistants. */
+  annotations?: Annotation[]
 }
 
 export type Canvas = {
@@ -58,6 +85,57 @@ export function nextFrameId(canvas: Canvas): string {
     if (m) max = Math.max(max, Number(m[1]))
   }
   return `frame-${max + 1}`
+}
+
+/** Next unused `note-N` id within a frame. */
+export function nextAnnotationId(frame: Pick<Frame, 'annotations'>): string {
+  let max = 0
+  for (const a of frame.annotations ?? []) {
+    const m = /^note-(\d+)$/.exec(a.id)
+    if (m) max = Math.max(max, Number(m[1]))
+  }
+  return `note-${max + 1}`
+}
+
+function validateByline(o: Record<string, unknown>, p: string): string[] {
+  const errors: string[] = []
+  if (o.author !== undefined && typeof o.author !== 'string') errors.push(`${p}.author must be a string`)
+  if (o.at !== undefined && (typeof o.at !== 'string' || Number.isNaN(Date.parse(o.at)))) errors.push(`${p}.at must be an ISO date-time`)
+  return errors
+}
+
+function validateAnnotations(input: unknown, p: string): string[] {
+  if (input === undefined) return []
+  if (!Array.isArray(input)) return [`${p} must be an array`]
+  const errors: string[] = []
+  const seen = new Set<string>()
+  input.forEach((raw, i) => {
+    const q = `${p}[${i}]`
+    if (typeof raw !== 'object' || raw === null) return void errors.push(`${q} must be an object`)
+    const a = raw as Record<string, unknown>
+    if (typeof a.id !== 'string' || !/^note-\d+$/.test(a.id)) errors.push(`${q}.id must match note-<n>`)
+    else if (seen.has(a.id)) errors.push(`${q}.id "${a.id}" is duplicated`)
+    else seen.add(a.id)
+    for (const k of ['x', 'y'] as const) if (typeof a[k] !== 'number' || !Number.isFinite(a[k])) errors.push(`${q}.${k} must be a number`)
+    if (typeof a.text !== 'string') errors.push(`${q}.text must be a string`)
+    errors.push(...validateByline(a, q))
+    if (a.done !== undefined) {
+      if (typeof a.done !== 'object' || a.done === null || Array.isArray(a.done)) errors.push(`${q}.done must be an object`)
+      else errors.push(...validateByline(a.done as Record<string, unknown>, `${q}.done`))
+    }
+    if (a.replies !== undefined) {
+      if (!Array.isArray(a.replies)) errors.push(`${q}.replies must be an array`)
+      else
+        a.replies.forEach((r, j) => {
+          const rq = `${q}.replies[${j}]`
+          if (typeof r !== 'object' || r === null) return void errors.push(`${rq} must be an object`)
+          const reply = r as Record<string, unknown>
+          if (typeof reply.text !== 'string') errors.push(`${rq}.text must be a string`)
+          errors.push(...validateByline(reply, rq))
+        })
+    }
+  })
+  return errors
 }
 
 /** Returns a list of problems; empty means valid. Meant for hand-edited manifests. */
@@ -80,6 +158,7 @@ export function validateCanvas(input: unknown): string[] {
     errors.push(...validatePresentation(f.presentation, `${p}.presentation`))
     if (f.scenario !== undefined && typeof f.scenario !== 'string') errors.push(`${p}.scenario must be a string`)
     if (f.props !== undefined && (typeof f.props !== 'object' || f.props === null || Array.isArray(f.props))) errors.push(`${p}.props must be an object`)
+    errors.push(...validateAnnotations(f.annotations, `${p}.annotations`))
     if (f.type === 'page' && typeof f.url !== 'string') errors.push(`${p}.url is required for page frames`)
     if (f.source !== null) {
       const s = f.source as Record<string, unknown> | undefined

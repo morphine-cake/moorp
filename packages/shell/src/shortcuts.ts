@@ -20,6 +20,7 @@ export type Action =
   | { type: 'zoomOut' }
   | { type: 'toggleUI' }
   | { type: 'addFrame' }
+  | { type: 'annotate' }
 
 const NUDGE = 1
 const BIG_NUDGE = 10
@@ -70,5 +71,7 @@ export function matchShortcut(e: KeyLike): Action | null {
       return { type: 'nudge', dx: 0, dy: step }
   }
   if (key === 'f' && !e.shiftKey) return { type: 'addFrame' }
+  // C: annotate mode, like Figma's comment tool.
+  if (key === 'c' && !e.shiftKey) return { type: 'annotate' }
   return null
 }

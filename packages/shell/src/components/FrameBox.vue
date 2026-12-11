@@ -2,12 +2,13 @@
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { PROTOCOL, isProtocolMessage, type Frame } from '@moorp/core'
 import { api, checkFrame } from '../api'
-import { beginGesture, commit, copyFrame, duplicateInPlace, openFrameInTab, openFrameSource, patchFrame, removeFrame, runAction, state } from '../store'
+import { beginGesture, closeNote, commit, copyFrame, duplicateInPlace, openFrameInTab, openFrameSource, patchFrame, removeFrame, runAction, state } from '../store'
 import { matchShortcut } from '../shortcuts.ts'
 import { Copy, ExternalLink, SquareArrowOutUpRight, Trash2 } from 'lucide-vue-next'
 import Button from '@/components/ui/Button.vue'
 import Input from '@/components/ui/Input.vue'
 import Tooltip from '@/components/ui/Tooltip.vue'
+import FrameNotes from './FrameNotes.vue'
 
 const props = defineProps<{ frame: Frame }>()
 const emit = defineEmits<{ zoom: [clientX: number, clientY: number, deltaY: number]; pan: [deltaX: number, deltaY: number, deltaMode: number] }>()
@@ -24,7 +25,8 @@ const plain = <T,>(v: T): T => (v === undefined ? v : (JSON.parse(JSON.stringify
 const selected = computed(() => state.selected === props.frame.id)
 
 const isDesign = computed(() => props.frame.type === 'design')
-const blank = computed(() => isDesign.value && !props.frame.source)
+/** Nothing chosen yet: a component frame without a file, or a page frame without a URL. */
+const blank = computed(() => (isDesign.value ? !props.frame.source : !props.frame.url))
 const hugW = computed(() => isDesign.value && !blank.value && props.frame.width === 'hug')
 const hugH = computed(() => isDesign.value && !blank.value && props.frame.height === 'hug')
 
@@ -40,7 +42,7 @@ watch(reloadKey, () => {
   previewError.value = ''
 })
 
-const src = computed(() => (isDesign.value ? '/__moorp/preview.html' : (props.frame.url ?? 'about:blank')))
+const src = computed(() => (isDesign.value ? '/__moorp/preview.html' : props.frame.url || 'about:blank'))
 const previewError = ref('')
 
 function init() {
@@ -98,7 +100,11 @@ function onMessage(e: MessageEvent) {
   } else if (m.type === 'error') previewError.value = m.message
   else if (m.type === 'ready') previewError.value = ''
   else if (m.type === 'pan') emit('pan', m.deltaX, m.deltaY, m.deltaMode)
-  else if (m.type === 'focus' && !state.dragging) state.selected = props.frame.id
+  else if (m.type === 'focus' && !state.dragging) {
+    // A press inside a preview is outside any open note.
+    closeNote()
+    state.selected = props.frame.id
+  }
   else if (m.type === 'key') {
     // A shortcut pressed while a component had focus: handle it exactly like one pressed in the shell.
     const action = matchShortcut(m)
@@ -268,9 +274,10 @@ function finishRename(apply: boolean) {
       <!-- Page frames run other pages we cannot script: until selected, a shield takes the wheel (the canvas pans)
            and the first click (which selects the frame). -->
       <div v-if="!isDesign && !selected && !blocked" class="shield" @pointerdown="state.selected = frame.id" />
-      <div v-if="blank" class="overlay muted">No source bound. Set one in the properties panel.</div>
+      <div v-if="blank" class="overlay muted">{{ isDesign ? 'Choose the type and file in the properties panel.' : 'Choose a page in the properties panel.' }}</div>
       <div v-if="blocked" class="overlay error">{{ blocked }}</div>
       <div v-else-if="previewError" class="overlay error">{{ previewError }}</div>
+      <FrameNotes :frame="frame" />
       <template v-if="selected">
         <div class="handle r" @pointerdown="startResize($event, 'x')" />
         <div class="handle b" @pointerdown="startResize($event, 'y')" />

@@ -45,6 +45,8 @@ test('delete, escape, tab, add frame', () => {
   assert.equal(type(k('Tab', { shiftKey: true })), 'previous')
   assert.equal(type(k('f')), 'addFrame')
   assert.equal(type(k('F', { shiftKey: true })), null)
+  assert.equal(type(k('c')), 'annotate')
+  assert.equal(type(k('c', { metaKey: true })), 'copy')
 })
 
 test('alt combinations and unknown keys are left alone', () => {

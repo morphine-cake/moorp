@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import type { Presentation } from '@moorp/core'
-import { AlignHorizontalJustifyCenter, AlignHorizontalJustifyEnd, AlignHorizontalJustifyStart, AlignVerticalJustifyCenter, AlignVerticalJustifyEnd, AlignVerticalJustifyStart, Copy, ExternalLink, Focus, SquareArrowOutUpRight, Trash2 } from 'lucide-vue-next'
-import { copyFrame, deleteCanvas, fitFrames, openFrameInTab, openFrameSource, patchFrame, removeFrame, resetView, selectedFrame as frame, state } from '../store'
+import { ChevronRight, CircleCheck, ListFilter, RotateCcw } from 'lucide-vue-next'
+import { AlignHorizontalJustifyCenter, AlignHorizontalJustifyEnd, AlignHorizontalJustifyStart, AlignVerticalJustifyCenter, AlignVerticalJustifyEnd, AlignVerticalJustifyStart, Copy, ExternalLink, Focus, MessageSquarePlus, SquareArrowOutUpRight, Trash2 } from 'lucide-vue-next'
+import { copyFrame, deleteCanvas, fitFrames, openFrameInTab, openFrameSource, openNote, patchFrame, removeFrame, removeNote, resetView, runAction, selectedFrame as frame, setFrameType, setNoteDone, state } from '../store'
+import { timeAgo } from '../notes'
 import PanelSection from './PanelSection.vue'
 import PropRow from './PropRow.vue'
 import Badge from '@/components/ui/Badge.vue'
@@ -48,8 +50,18 @@ function setSource(e: Event) {
   patchFrame(id(), { source: file ? { file } : null })
 }
 
+const frameTypes = [
+  { value: 'design', label: 'Component' },
+  { value: 'page', label: 'Page' },
+] as const
+
+/** Open the picker for this frame, on the component or page tab. */
+function choose(tab: 'component' | 'page') {
+  state.picker = { frameId: id(), tab }
+}
+
 function setUrl(e: Event) {
-  patchFrame(id(), { url: text(e) || '/' })
+  patchFrame(id(), { url: text(e) })
 }
 
 function removeCanvas() {
@@ -126,9 +138,16 @@ const shortcuts: [string, string[]][] = [
   ['Zoom in, out', ['⌘+', '⌘−']],
   ['Pan', ['Space+drag']],
   ['Constrain, keep ratio', ['⇧ drag']],
-  ['Add design frame', ['F']],
+  ['Add a component or page', ['F']],
+  ['Add notes', ['C']],
   ['Hide panels', ['⌘\\']],
 ]
+
+// Notes keep their number (their place in the frame's list) whether open or completed.
+const numbered = computed(() => (frame.value?.annotations ?? []).map((n, i) => ({ n, num: i + 1 })))
+const openNotes = computed(() => numbered.value.filter(({ n }) => !n.done))
+const doneNotes = computed(() => numbered.value.filter(({ n }) => n.done))
+const showDone = ref(false)
 </script>
 
 <template>
@@ -163,7 +182,7 @@ const shortcuts: [string, string[]][] = [
           </div>
         </div>
         <div class="flex items-center gap-2">
-          <Badge :variant="badge">{{ frame.type }}</Badge>
+          <Badge :variant="badge">{{ isDesign ? 'component' : 'page' }}</Badge>
           <span class="type-code-xs fg-ghost">{{ frame.id }}</span>
         </div>
       </header>
@@ -172,13 +191,105 @@ const shortcuts: [string, string[]][] = [
         <PropRow label="Name" for="p-name" :cols="1">
           <Input id="p-name" size="sm" :model-value="frame.name" @change="patchFrame(id(), { name: text($event) || frame.name })" />
         </PropRow>
-        <PropRow v-if="isDesign" label="Source" for="p-source" :cols="1">
-          <Input id="p-source" size="sm" :model-value="frame.source?.file ?? ''" placeholder="src/components/Card.vue" @change="setSource" />
+        <PropRow label="Type" :cols="1">
+          <div role="group" aria-label="Frame type" class="bg-field-solid flex h-7 items-center gap-0.5 rounded-lg p-0.5">
+            <button
+              v-for="t in frameTypes"
+              :key="t.value"
+              type="button"
+              :aria-pressed="frame.type === t.value"
+              class="fg-ghost hover:fg-base h-6 min-w-0 flex-1 truncate rounded-md px-2 text-xs font-medium transition-colors aria-pressed:bg-[var(--nav-item-bg-selected)] aria-pressed:text-[var(--brand-fg)] aria-pressed:shadow-sm"
+              @click="setFrameType(id(), t.value)"
+            >
+              {{ t.label }}
+            </button>
+          </div>
+        </PropRow>
+        <PropRow v-if="isDesign" label="File" for="p-source" :cols="1">
+          <div class="flex gap-1">
+            <Input id="p-source" size="sm" class="min-w-0 flex-1" :model-value="frame.source?.file ?? ''" placeholder="Not chosen yet" @change="setSource" />
+            <Tooltip text="Choose a component">
+              <Button variant="ghost" size="icon-sm" aria-label="Choose a component" data-picker-toggle @click="choose('component')"><ListFilter /></Button>
+            </Tooltip>
+          </div>
         </PropRow>
         <PropRow v-else label="URL" for="p-url" :cols="1">
-          <Input id="p-url" size="sm" :model-value="frame.url ?? ''" placeholder="/" @change="setUrl" />
+          <div class="flex gap-1">
+            <Input id="p-url" size="sm" class="min-w-0 flex-1" :model-value="frame.url ?? ''" placeholder="Not chosen yet" @change="setUrl" />
+            <Tooltip text="Choose a page">
+              <Button variant="ghost" size="icon-sm" aria-label="Choose a page" data-picker-toggle @click="choose('page')"><ListFilter /></Button>
+            </Tooltip>
+          </div>
         </PropRow>
-        <p class="text-[11px] leading-4 fg-ghost">Empty means unbound. Claude Code, Codex or you can also edit the canvas file directly.</p>
+        <p class="text-[11px] leading-4 fg-ghost">
+          A component frame shows one .vue file; a page frame runs a URL of your app, like a browser. Switching keeps the frame's place and size.
+        </p>
+      </PanelSection>
+
+      <PanelSection title="Notes">
+        <ol v-if="openNotes.length" class="-mx-1.5 flex flex-col gap-0.5">
+          <li
+            v-for="{ n, num } in openNotes"
+            :key="n.id"
+            class="group flex cursor-pointer items-start gap-2 rounded-lg px-1.5 py-1 hover:bg-black/5 dark:hover:bg-white/5"
+            :class="state.note?.frame === frame.id && state.note.id === n.id ? 'bg-black/5 dark:bg-white/5' : ''"
+            @click="openNote(id(), n.id)"
+          >
+            <span class="grid size-5 shrink-0 place-items-center rounded-full bg-[var(--brand-bg)] text-[10px] font-semibold text-white">{{ num }}</span>
+            <span class="flex min-w-0 flex-1 flex-col gap-0.5 pt-0.5">
+              <span class="fg-ghost truncate text-[11px] leading-4">{{ [n.author, timeAgo(n.at)].filter(Boolean).join(' · ') || 'Note' }}</span>
+              <span class="line-clamp-3 text-xs leading-4 whitespace-pre-wrap" :class="n.text ? '' : 'fg-ghost'">{{ n.text || 'Empty note' }}</span>
+              <span v-if="n.replies?.length" class="fg-ghost text-[11px] leading-4">{{ n.replies.length }} {{ n.replies.length === 1 ? 'reply' : 'replies' }}</span>
+            </span>
+            <span class="flex shrink-0 opacity-0 group-hover:opacity-100 focus-within:opacity-100">
+              <Tooltip text="Mark as completed">
+                <Button variant="ghost" size="icon-xs" aria-label="Mark as completed" @click.stop="setNoteDone(id(), n.id, true)"><CircleCheck /></Button>
+              </Tooltip>
+              <Tooltip text="Delete note">
+                <Button variant="ghost" size="icon-xs" aria-label="Delete note" @click.stop="removeNote(id(), n.id)"><Trash2 /></Button>
+              </Tooltip>
+            </span>
+          </li>
+        </ol>
+        <p v-else-if="doneNotes.length" class="type-body-s fg-ghost">All notes are completed.</p>
+        <Button v-else variant="secondary" size="sm" class="self-start text-xs" @click="runAction({ type: 'annotate' })"><MessageSquarePlus /> Add a note</Button>
+
+        <!-- Completed notes: hidden on the canvas, kept here. -->
+        <div v-if="doneNotes.length" class="flex flex-col gap-0.5">
+          <button
+            type="button"
+            class="fg-ghost -mx-1.5 flex items-center gap-1 rounded-md px-1.5 py-1 text-[11px] font-medium hover:bg-black/5 dark:hover:bg-white/5"
+            :aria-expanded="showDone"
+            @click="showDone = !showDone"
+          >
+            <ChevronRight class="size-3 transition-transform" :class="showDone ? 'rotate-90' : ''" />
+            Completed ({{ doneNotes.length }})
+          </button>
+          <ol v-if="showDone" class="-mx-1.5 flex flex-col gap-0.5">
+            <li
+              v-for="{ n, num } in doneNotes"
+              :key="n.id"
+              class="group flex cursor-pointer items-start gap-2 rounded-lg px-1.5 py-1 hover:bg-black/5 dark:hover:bg-white/5"
+              :class="state.note?.frame === frame.id && state.note.id === n.id ? 'bg-black/5 dark:bg-white/5' : ''"
+              @click="openNote(id(), n.id)"
+            >
+              <span class="grid size-5 shrink-0 place-items-center rounded-full bg-neutral-400 text-[10px] font-semibold text-white dark:bg-neutral-600">{{ num }}</span>
+              <span class="flex min-w-0 flex-1 flex-col gap-0.5 pt-0.5">
+                <span class="fg-ghost truncate text-[11px] leading-4">Completed{{ n.done?.author ? ` by ${n.done.author}` : '' }}{{ n.done?.at ? ` · ${timeAgo(n.done.at)}` : '' }}</span>
+                <span class="fg-ghost line-clamp-2 text-xs leading-4 whitespace-pre-wrap line-through decoration-1">{{ n.text || 'Empty note' }}</span>
+              </span>
+              <span class="flex shrink-0 opacity-0 group-hover:opacity-100 focus-within:opacity-100">
+                <Tooltip text="Reopen">
+                  <Button variant="ghost" size="icon-xs" aria-label="Reopen note" @click.stop="setNoteDone(id(), n.id, false)"><RotateCcw /></Button>
+                </Tooltip>
+                <Tooltip text="Delete note">
+                  <Button variant="ghost" size="icon-xs" aria-label="Delete note" @click.stop="removeNote(id(), n.id)"><Trash2 /></Button>
+                </Tooltip>
+              </span>
+            </li>
+          </ol>
+        </div>
+        <p class="text-[11px] leading-4 fg-ghost">Press <Kbd>C</Kbd>, then click on a frame to pin a note: what the screen should do or show. Completed notes are hidden on the canvas and kept here. Notes are saved in the canvas file, where developers and AI assistants read them.</p>
       </PanelSection>
 
       <PanelSection title="Layout">

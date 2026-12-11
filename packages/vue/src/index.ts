@@ -97,7 +97,17 @@ export function startPreview({ load, setup, root, loadRouter }: PreviewOptions):
   function applyPresentation(p: Presentation = {}) {
     const html = document.documentElement
     applyHtmlAttributes(html, p.htmlAttributes ?? {})
-    html.style.background = p.background ?? ''
+    // The app's global CSS often paints the page (body { background: ... }), which would cover a background set on
+    // <html> alone. The frame background replaces the page background, not the component's own.
+    let bg = document.getElementById('moorp-background') as HTMLStyleElement | null
+    if (p.background) {
+      if (!bg) {
+        bg = document.createElement('style')
+        bg.id = 'moorp-background'
+        document.head.appendChild(bg)
+      }
+      bg.textContent = `html, body { background: ${p.background.replace(/[;{}<]/g, '')} !important; }`
+    } else bg?.remove()
     html.style.overflow = p.overflow === 'hidden' ? 'hidden' : p.overflow === 'scroll' ? 'scroll' : ''
     root.style.boxSizing = 'border-box'
     root.style.padding = p.padding ? `${p.padding}px` : ''
@@ -317,7 +327,9 @@ export function startPreview({ load, setup, root, loadRouter }: PreviewOptions):
     const forward =
       (mod && !e.altKey && ['z', 'y', 'd', 'r', '=', '+', '-', '\\'].includes(e.key.toLowerCase())) ||
       (e.shiftKey && !mod && ['Digit0', 'Digit1', 'Digit2'].includes(e.code)) ||
-      (idle && ['Escape', 'Delete', 'Backspace'].includes(e.key))
+      (idle && ['Escape', 'Delete', 'Backspace'].includes(e.key)) ||
+      // Single-key canvas tools: F adds a frame, C turns on notes.
+      (idle && !mod && !e.altKey && !e.shiftKey && ['c', 'f'].includes(e.key.toLowerCase()))
     if (!forward) return
     e.preventDefault() // otherwise the browser reloads, bookmarks or zooms the page
     post({ type: 'key', key: e.key, code: e.code, metaKey: e.metaKey, ctrlKey: e.ctrlKey, shiftKey: e.shiftKey, altKey: e.altKey } as never)
