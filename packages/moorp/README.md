@@ -12,4 +12,6 @@ npx moorp dev --port 5173  # starts your Vite dev server with the canvas at /__m
 
 Import your global CSS in `.visual-canvas/preview.ts`. Prototypes need `vue-router` in your project. Moorp is `0.x`: a minor version may still change file formats.
 
+Moorp collects no data and makes no outside requests: everything stays in your project's `.visual-canvas/` folder. It is a development server without a login, so keep it on `localhost`. More in the repository's "Privacy and security" section.
+
 Repository, docs and issues: https://github.com/morphine-cake/moorp
