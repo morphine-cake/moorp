@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import { ArrowRight, ExternalLink, Plus, Trash2, X } from 'lucide-vue-next'
+import { ArrowRight, Code, Plus, Trash2, X } from 'lucide-vue-next'
 import { openSourceFile } from '../store'
 import { deletePrototype, updatePrototype, ws } from '../workspace'
 import { navigatePrototype, prototypeRoute } from '../prototype'
@@ -62,7 +62,7 @@ function confirmDelete() {
         <div class="flex items-center gap-2">
           <strong class="type-heading-4 min-w-0 flex-1 truncate">{{ ws.prototype }}</strong>
           <Tooltip text="Open JSON in editor">
-            <Button variant="ghost" size="icon-xs" aria-label="Open JSON in editor" @click="openSourceFile(file())"><ExternalLink /></Button>
+            <Button variant="ghost" size="icon-xs" aria-label="Open JSON in editor" @click="openSourceFile(file())"><Code /></Button>
           </Tooltip>
         </div>
         <div class="flex items-center gap-2">

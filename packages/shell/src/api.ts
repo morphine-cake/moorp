@@ -1,4 +1,4 @@
-import type { Canvas, FrameType, Prototype, Row } from '@moorp/core'
+import type { Canvas, FrameType, PropControl, Prototype, Row } from '@moorp/core'
 
 const BASE = '/__moorp/api'
 
@@ -29,6 +29,9 @@ export const api = {
   colorTokens: () => request<{ tokens: { name: string; value: string; file: string }[] }>('/color-tokens').then((r) => r.tokens),
   /** The project's .vue files (paths from the project root), for the frame picker. */
   sources: () => request<{ sources: string[] }>('/sources').then((r) => r.sources),
+  /** A component's props, read from its TypeScript types, or why they could not be read. */
+  props: (file: string, exportName?: string) =>
+    request<{ props: PropControl[] } | { error: string }>('/props?file=' + encodeURIComponent(file) + (exportName ? '&export=' + encodeURIComponent(exportName) : '')),
   outline: () => request<{ outline: Record<string, OutlineFrame[]> }>('/outline').then((r) => r.outline),
   get: (path: string) => request<{ canvas: Canvas | null; errors: string[] }>('/canvas' + q(path)),
   save: (path: string, canvas: Canvas) => request<{ ok: true }>('/canvas' + q(path), json('PUT', canvas)),
@@ -70,6 +73,8 @@ export function subscribe(onCanvas: (path: string) => void, on: FileEvents = {})
       if (msg.type === 'canvas') onCanvas(msg.path)
       else if (msg.type === 'data') on.data?.(msg.path)
       else if (msg.type === 'prototype') on.prototype?.(msg.path)
+      // Project code changed: the properties panel reads the frame's props again.
+      else if (msg.type === 'code') window.dispatchEvent(new Event('moorp:code'))
       // The shell itself was rebuilt (working on Moorp): load the new build. The pause lets a pending save finish.
       else if (msg.type === 'shell') setTimeout(() => location.reload(), 500)
     } catch {

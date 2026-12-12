@@ -30,9 +30,10 @@ One file per prototype: \`.visual-canvas/prototypes/<Name>.json\`
 
 ## How to wire it
 
-1. **Find the screens.** Read the canvas files the designer points you to (or all of them). Each design frame has a
-   \`source\` (the component) and often \`props\` / \`scenario\` showing a state. Frames of the same component in
-   different states are one screen, not several.
+1. **Find the screens.** Read the canvas files the designer points you to (or all of them). Each frame has a
+   \`source\` (the .vue file it draws; a \`"page"\` frame draws it as a whole page at a screen size) and often \`props\` / \`scenario\` showing a state. Frames of the same component in
+   different states are one screen, not several. A frame with \`presentation.theme: "dark"\` shows the dark theme
+   (\`class="dark"\` on \`<html>\`); it is the same screen, not another one.
    Frames can also carry **notes** (\`annotations\`): text the designer pinned at a point in the frame (\`x\`, \`y\` in
    the frame's own pixels, from its top left) saying what that spot should do or show. Treat notes as requirements.
    A note can have an \`author\`, a time (\`at\`) and \`replies\`: read the whole thread, since a later reply can

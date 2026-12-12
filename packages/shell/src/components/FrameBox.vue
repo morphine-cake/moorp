@@ -4,7 +4,7 @@ import { PROTOCOL, isProtocolMessage, type Frame } from '@moorp/core'
 import { api, checkFrame } from '../api'
 import { beginGesture, closeNote, commit, copyFrame, duplicateInPlace, openFrameInTab, openFrameSource, patchFrame, removeFrame, runAction, state } from '../store'
 import { matchShortcut } from '../shortcuts.ts'
-import { Copy, ExternalLink, SquareArrowOutUpRight, Trash2 } from 'lucide-vue-next'
+import { Copy, Code, SquareArrowOutUpRight, Trash2 } from 'lucide-vue-next'
 import Button from '@/components/ui/Button.vue'
 import Input from '@/components/ui/Input.vue'
 import Tooltip from '@/components/ui/Tooltip.vue'
@@ -25,8 +25,11 @@ const plain = <T,>(v: T): T => (v === undefined ? v : (JSON.parse(JSON.stringify
 const selected = computed(() => state.selected === props.frame.id)
 
 const isDesign = computed(() => props.frame.type === 'design')
-/** Nothing chosen yet: a component frame without a file, or a page frame without a URL. */
-const blank = computed(() => (isDesign.value ? !props.frame.source : !props.frame.url))
+/** Both types draw a .vue file. Only older page frames without a file embed a URL of the running app instead. */
+const showsFile = computed(() => !!props.frame.source)
+const isUrl = computed(() => !isDesign.value && !props.frame.source && !!props.frame.url)
+/** Nothing chosen yet. */
+const blank = computed(() => !showsFile.value && !isUrl.value)
 const hugW = computed(() => isDesign.value && !blank.value && props.frame.width === 'hug')
 const hugH = computed(() => isDesign.value && !blank.value && props.frame.height === 'hug')
 
@@ -36,20 +39,22 @@ const width = computed(() => (typeof props.frame.width === 'number' ? props.fram
 const height = computed(() => (typeof props.frame.height === 'number' ? props.frame.height : blank.value ? 120 : (measured.value?.h ?? 2000)))
 
 // Anything that needs a fresh preview document.
-const reloadKey = computed(() => JSON.stringify([props.frame.type, props.frame.url, props.frame.source, props.frame.scenario, hugW.value, hugH.value]))
+// The theme is applied live, but a project `preview.ts` reads it once in setup(app, context): then it needs a reload too.
+const themeKey = computed(() => (state.info?.hasPreviewSetup ? (props.frame.presentation?.theme ?? 'light') : ''))
+const reloadKey = computed(() => JSON.stringify([props.frame.type, props.frame.url, props.frame.source, props.frame.scenario, hugW.value, hugH.value, themeKey.value]))
 watch(reloadKey, () => {
   measured.value = null
   previewError.value = ''
 })
 
-const src = computed(() => (isDesign.value ? '/__moorp/preview.html' : props.frame.url || 'about:blank'))
+const src = computed(() => (isUrl.value ? props.frame.url! : blank.value ? 'about:blank' : '/__moorp/preview.html'))
 const previewError = ref('')
 
 function init() {
   const f = props.frame
-  if (blank.value || !isDesign.value || !f.source) return
+  if (!f.source) return
   iframe.value?.contentWindow?.postMessage(
-    { protocol: PROTOCOL, type: 'init', frameId: f.id, source: plain(f.source), scenario: f.scenario, hug: hugW.value || hugH.value, presentation: plain(f.presentation), props: plain(f.props) },
+    { protocol: PROTOCOL, type: 'init', frameId: f.id, source: plain(f.source), scenario: f.scenario, hug: hugW.value || hugH.value, presentation: plain(f.presentation), props: plain(f.props), page: !isDesign.value },
     '*',
   )
   sendActive()
@@ -57,7 +62,7 @@ function init() {
 
 /** Only the selected frame scrolls its content; the others hand the wheel to the canvas. */
 function sendActive() {
-  if (isDesign.value && !blank.value) iframe.value?.contentWindow?.postMessage({ protocol: PROTOCOL, type: 'active', frameId: props.frame.id, active: selected.value }, '*')
+  if (showsFile.value) iframe.value?.contentWindow?.postMessage({ protocol: PROTOCOL, type: 'active', frameId: props.frame.id, active: selected.value }, '*')
 }
 watch(selected, sendActive)
 
@@ -65,7 +70,7 @@ watch(selected, sendActive)
 watch(
   () => [props.frame.presentation, props.frame.props],
   () => {
-    if (isDesign.value && !blank.value) {
+    if (showsFile.value) {
       iframe.value?.contentWindow?.postMessage(
         { protocol: PROTOCOL, type: 'update', frameId: props.frame.id, presentation: plain(props.frame.presentation), props: plain(props.frame.props) },
         '*',
@@ -78,7 +83,7 @@ watch(
 // Page frames: say why a page cannot be embedded (the browser only shows a blank frame).
 const blocked = ref('')
 watch(
-  () => (props.frame.type === 'page' ? props.frame.url : null),
+  () => (isUrl.value ? props.frame.url : null),
   async (url) => {
     blocked.value = ''
     if (!url) return
@@ -221,8 +226,8 @@ function finishRename(apply: boolean) {
 
 <template>
   <div class="frame" :data-id="frame.id" :class="{ selected }" :style="{ left: frame.x + 'px', top: frame.y + 'px', width: width + 'px' }">
-    <!-- Framer-style header, as wide as the frame: soft grey in light mode, black in dark mode. Just the name (and the width
-         when there is room) on the left, the actions on the right. As the frame gets smaller on screen the width and then the
+    <!-- Framer-style header, as wide as the frame: soft grey in light mode, black in dark mode. Just the name (then the id and the size
+         when there is room) on the left, the actions on the right. As the frame gets smaller on screen the size, the id and then the
          actions drop out, leaving only the name; every action is also in the frame's details (properties panel). -->
     <div
       class="bar group/bar @container/bar flex h-7 items-center gap-1.5 rounded-lg pr-0.5 pl-2 transition-colors"
@@ -235,7 +240,7 @@ function finishRename(apply: boolean) {
         ref="nameInput"
         v-model="nameDraft"
         size="sm"
-        class="w-40 min-w-0 bg-black/[0.06] text-neutral-900 hover:bg-black/[0.08] focus-visible:bg-black/[0.06] dark:bg-white/10 dark:text-neutral-100 dark:hover:bg-white/15 dark:focus-visible:bg-white/10"
+        class="min-w-0 flex-1 bg-black/[0.06] text-neutral-900 hover:bg-black/[0.08] focus-visible:bg-black/[0.06] dark:bg-white/10 dark:text-neutral-100 dark:hover:bg-white/15 dark:focus-visible:bg-white/10"
         @pointerdown.stop
         @keydown.enter="finishRename(true)"
         @keydown.esc="finishRename(false)"
@@ -243,14 +248,15 @@ function finishRename(apply: boolean) {
       />
       <template v-else>
         <span class="min-w-0 truncate text-xs leading-4 font-medium" :class="selected ? 'text-white' : 'text-neutral-500 dark:text-neutral-400'" :title="frame.id">{{ frame.name }}</span>
-        <span class="hidden shrink-0 font-mono text-[11px] leading-4 @[260px]/bar:inline" :class="selected ? 'text-white/70' : 'text-neutral-400 dark:text-neutral-500'">{{ Math.round(width) }}</span>
+        <span class="hidden shrink-0 font-mono text-[11px] leading-4 @[200px]/bar:inline" :class="selected ? 'text-white/70' : 'text-neutral-400 dark:text-neutral-500'">{{ frame.id }}</span>
+        <span class="hidden shrink-0 font-mono text-[11px] leading-4 @[260px]/bar:inline" :class="selected ? 'text-white/70' : 'text-neutral-400 dark:text-neutral-500'" title="Width × height">{{ Math.round(width) }} × {{ Math.round(height) }}</span>
       </template>
       <!-- Actions show on hover, or while the frame is selected. -->
       <span class="ml-auto hidden shrink-0 items-center @[200px]/bar:flex" :class="selected ? '' : 'invisible group-hover/bar:visible'" @pointerdown.stop>
         <Tooltip v-if="frame.source" text="Open source in editor">
-          <Button variant="ghost" size="icon-xs" :class="selected ? selectedBarButton : barButton" aria-label="Open source in editor" @click="openFrameSource(frame.id)"><ExternalLink /></Button>
+          <Button variant="ghost" size="icon-xs" :class="selected ? selectedBarButton : barButton" aria-label="Open source in editor" @click="openFrameSource(frame.id)"><Code /></Button>
         </Tooltip>
-        <Tooltip v-if="isDesign && !blank" text="Open in a new tab">
+        <Tooltip v-if="showsFile" text="Open in a new tab">
           <Button variant="ghost" size="icon-xs" :class="selected ? selectedBarButton : barButton" aria-label="Open in a new tab" @click="openFrameInTab(frame.id)"><SquareArrowOutUpRight /></Button>
         </Tooltip>
         <Tooltip text="Duplicate" shortcut="⌘D">
@@ -268,13 +274,13 @@ function finishRename(apply: boolean) {
         ref="iframe"
         :src="src"
         :data-frame-id="frame.id"
-        :style="{ background: isDesign ? 'transparent' : '#fff' }"
+        :style="{ background: isUrl ? '#fff' : 'transparent' }"
         @load="init"
       />
       <!-- Page frames run other pages we cannot script: until selected, a shield takes the wheel (the canvas pans)
            and the first click (which selects the frame). -->
-      <div v-if="!isDesign && !selected && !blocked" class="shield" @pointerdown="state.selected = frame.id" />
-      <div v-if="blank" class="overlay muted">{{ isDesign ? 'Choose the type and file in the properties panel.' : 'Choose a page in the properties panel.' }}</div>
+      <div v-if="isUrl && !selected && !blocked" class="shield" @pointerdown="state.selected = frame.id" />
+      <div v-if="blank" class="overlay muted">Choose a .vue file in the properties panel.</div>
       <div v-if="blocked" class="overlay error">{{ blocked }}</div>
       <div v-else-if="previewError" class="overlay error">{{ previewError }}</div>
       <FrameNotes :frame="frame" />

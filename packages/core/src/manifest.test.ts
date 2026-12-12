@@ -18,12 +18,16 @@ test('hand-edited mistakes are reported', () => {
   assert.ok(errors.length >= 5)
 })
 
-test('page frames need a url', () => {
+test('page frames draw a .vue file; a URL is optional and only for older frames', () => {
   const canvas = createEmptyCanvas()
   canvas.frames.push({ id: 'frame-1', name: 'Home', type: 'page', source: null, x: 0, y: 0, width: 375, height: 600 })
-  assert.deepEqual(validateCanvas(canvas), ['frames[0].url is required for page frames'])
+  assert.deepEqual(validateCanvas(canvas), [])
+  canvas.frames[0]!.source = { file: 'src/pages/Home.vue' }
+  assert.deepEqual(validateCanvas(canvas), [])
   canvas.frames[0]!.url = '/demo.html'
   assert.deepEqual(validateCanvas(canvas), [])
+  ;(canvas.frames[0] as { url: unknown }).url = 3
+  assert.deepEqual(validateCanvas(canvas), ['frames[0].url must be a string'])
 })
 
 test('duplicateFrame copies presentation and source reference with a new id', () => {
@@ -65,6 +69,9 @@ test('presentation fields are validated', () => {
   assert.equal(check({ htmlAttributes: { onclick: 'x()' } }).length, 1)
   assert.equal(check({ htmlAttributes: { 'bad name': 'x' } }).length, 1)
   assert.equal(check({ htmlAttributes: { class: 3 } }).length, 1)
+  assert.deepEqual(check({ theme: 'dark' }), [])
+  assert.deepEqual(check({ theme: 'light' }), [])
+  assert.equal(check({ theme: 'night' }).length, 1)
   assert.equal(check([]).length, 1)
 })
 

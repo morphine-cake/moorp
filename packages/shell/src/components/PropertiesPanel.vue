@@ -1,12 +1,14 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, ref } from 'vue'
 import type { Presentation } from '@moorp/core'
-import { ChevronRight, CircleCheck, ListFilter, RotateCcw } from 'lucide-vue-next'
-import { AlignHorizontalJustifyCenter, AlignHorizontalJustifyEnd, AlignHorizontalJustifyStart, AlignVerticalJustifyCenter, AlignVerticalJustifyEnd, AlignVerticalJustifyStart, Copy, ExternalLink, Focus, MessageSquarePlus, SquareArrowOutUpRight, Trash2 } from 'lucide-vue-next'
-import { copyFrame, deleteCanvas, fitFrames, openFrameInTab, openFrameSource, openNote, patchFrame, removeFrame, removeNote, resetView, runAction, selectedFrame as frame, setFrameType, setNoteDone, state } from '../store'
+import { ChevronRight, CircleCheck, Laptop, ListFilter, LocateFixed, Monitor, Moon, RotateCcw, Smartphone, Sun, Tablet } from 'lucide-vue-next'
+import { AlignHorizontalJustifyCenter, AlignHorizontalJustifyEnd, AlignHorizontalJustifyStart, AlignVerticalJustifyCenter, AlignVerticalJustifyEnd, AlignVerticalJustifyStart, Copy, Code, Focus, MessageSquarePlus, SquareArrowOutUpRight, Trash2 } from 'lucide-vue-next'
+import { api } from '../api'
+import { bindSource, copyFrame, deleteCanvas, fitFrames, openFrameInTab, openFrameSource, openNote, patchFrame, removeFrame, removeNote, resetView, runAction, selectedFrame as frame, setFrameType, setNoteDone, state } from '../store'
 import { timeAgo } from '../notes'
 import PanelSection from './PanelSection.vue'
 import PropRow from './PropRow.vue'
+import PropControls from './PropControls.vue'
 import Badge from '@/components/ui/Badge.vue'
 import ColorPicker from '@/components/ui/ColorPicker.vue'
 import Button from '@/components/ui/Button.vue'
@@ -14,21 +16,20 @@ import Input from '@/components/ui/Input.vue'
 import Kbd from '@/components/ui/Kbd.vue'
 import Select from '@/components/ui/Select.vue'
 import ToggleGroup from '@/components/ui/ToggleGroup.vue'
-import Textarea from '@/components/ui/Textarea.vue'
 import Tooltip from '@/components/ui/Tooltip.vue'
 
 const isDesign = computed(() => frame.value?.type === 'design')
-const badge = computed(() => (isDesign.value ? 'indigo' : 'teal'))
+/** An older page frame that embeds a URL of the running app instead of drawing a .vue file. */
+const isUrl = computed(() => frame.value?.type === 'page' && !frame.value.source && !!frame.value.url)
 
-// Device sizes for page frames.
+// Screen sizes for page frames. A size is picked by width; choosing one also sets a typical height for it.
 const devices = [
-  { value: 'mobile', label: 'Mobile', width: 375, height: 640 },
-  { value: 'tablet', label: 'Tablet', width: 768, height: 1024 },
-  { value: 'laptop', label: 'Laptop', width: 1280, height: 800 },
-  { value: 'desktop', label: 'Desktop', width: 1440, height: 900 },
+  { value: 'mobile', label: 'Mobile · 375', icon: Smartphone, width: 375, height: 812 },
+  { value: 'tablet', label: 'Tablet · 768', icon: Tablet, width: 768, height: 1024 },
+  { value: 'web', label: 'Web · 1440', icon: Laptop, width: 1440, height: 900 },
+  { value: 'web-large', label: 'Web large · 1920', icon: Monitor, width: 1920, height: 1080 },
 ]
-const deviceOptions = devices.map((d) => ({ value: d.value, label: `${d.label} · ${d.width}×${d.height}` }))
-const device = computed(() => devices.find((d) => d.width === frame.value?.width && d.height === frame.value?.height)?.value)
+const device = computed(() => devices.find((d) => d.width === frame.value?.width)?.value)
 const applyDevice = (value: string | undefined) => {
   const d = devices.find((x) => x.value === value)
   if (d) patchFrame(id(), { width: d.width, height: d.height })
@@ -60,49 +61,21 @@ function choose(tab: 'component' | 'page') {
   state.picker = { frameId: id(), tab }
 }
 
-function setUrl(e: Event) {
-  patchFrame(id(), { url: text(e) })
+/** A .vue path typed as a URL means the file: show it as a Vue file frame (matched against the project's files). */
+async function setUrl(e: Event) {
+  const url = text(e)
+  if (/\.vue$/i.test(url)) {
+    const want = url.replace(/^\/+/, '')
+    const files = await api.sources().catch(() => [] as string[])
+    const file = files.find((f) => f === want) ?? files.find((f) => f.endsWith('/' + want)) ?? want
+    return bindSource(id(), file)
+  }
+  patchFrame(id(), { url })
 }
 
 function removeCanvas() {
   const path = state.current
   if (path && window.confirm(`Delete canvas “${path}”? Source files are not touched.`)) void deleteCanvas(path)
-}
-
-// Props are edited as JSON text; only a valid object replaces the frame's props.
-const propsText = ref('')
-const propsError = ref('')
-watch(
-  () => [frame.value?.id, JSON.stringify(frame.value?.props ?? null)],
-  () => {
-    propsText.value = frame.value?.props ? JSON.stringify(frame.value.props, null, 2) : ''
-    propsError.value = ''
-  },
-  { immediate: true },
-)
-function setProps() {
-  const value = propsText.value.trim()
-  if (!value) {
-    propsError.value = ''
-    return patchFrame(id(), { props: undefined })
-  }
-  try {
-    const parsed = JSON.parse(value) as unknown
-    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) throw new Error('Props must be a JSON object, like { "isDark": true }')
-    propsError.value = ''
-    patchFrame(id(), { props: Object.keys(parsed).length ? (parsed as Record<string, unknown>) : undefined })
-  } catch (e) {
-    propsError.value = e instanceof Error ? e.message : String(e)
-  }
-}
-
-/** The `class` attribute on the preview's <html> element (e.g. Tailwind's `dark`); other attributes stay as they are in the file. */
-function setHtmlClass(e: Event) {
-  const value = text(e)
-  const attrs = { ...frame.value?.presentation?.htmlAttributes }
-  if (value) attrs.class = value
-  else delete attrs.class
-  setPres({ htmlAttributes: Object.keys(attrs).length ? attrs : undefined })
 }
 
 // Select options. Option values cannot be empty strings, so "unset" has a name ("default", "visible").
@@ -119,6 +92,10 @@ const vAlign = [
   { value: 'start', label: 'Align top', icon: AlignVerticalJustifyStart },
   { value: 'center', label: 'Align middle', icon: AlignVerticalJustifyCenter },
   { value: 'end', label: 'Align bottom', icon: AlignVerticalJustifyEnd },
+]
+const themes = [
+  { value: 'light', label: 'Light', icon: Sun },
+  { value: 'dark', label: 'Dark', icon: Moon },
 ]
 const overflowOptions = [
   { value: 'visible', label: 'Visible' },
@@ -159,9 +136,9 @@ const showDone = ref(false)
           <!-- The frame's actions: ghost icons at the top right. -->
           <div class="-mr-1 flex shrink-0 items-center">
             <Tooltip v-if="frame.source" text="Open source in editor">
-              <Button variant="ghost" size="icon-sm" aria-label="Open source in editor" @click="openFrameSource(id())"><ExternalLink /></Button>
+              <Button variant="ghost" size="icon-sm" aria-label="Open source in editor" @click="openFrameSource(id())"><Code /></Button>
             </Tooltip>
-              <Tooltip v-if="isDesign && frame.source" text="Open in a new tab">
+              <Tooltip v-if="frame.source" text="Open in a new tab">
               <Button variant="ghost" size="icon-sm" aria-label="Open in a new tab" @click="openFrameInTab(id())"><SquareArrowOutUpRight /></Button>
             </Tooltip>
             <Tooltip text="Duplicate" shortcut="⌘D">
@@ -181,17 +158,14 @@ const showDone = ref(false)
             </Tooltip>
           </div>
         </div>
-        <div class="flex items-center gap-2">
-          <Badge :variant="badge">{{ isDesign ? 'component' : 'page' }}</Badge>
-          <span class="type-code-xs fg-ghost">{{ frame.id }}</span>
-        </div>
+        <span class="type-code-s fg-ghost">{{ frame.id }}</span>
       </header>
 
       <PanelSection title="Frame">
         <PropRow label="Name" for="p-name" :cols="1">
           <Input id="p-name" size="sm" :model-value="frame.name" @change="patchFrame(id(), { name: text($event) || frame.name })" />
         </PropRow>
-        <PropRow label="Type" :cols="1">
+        <PropRow label="Type" :cols="1" hint="Both draw a .vue file with mock props and data. A component frame fits its content; a page frame is a screen size, like Mobile or Web.">
           <div role="group" aria-label="Frame type" class="bg-field-solid flex h-7 items-center gap-0.5 rounded-lg p-0.5">
             <button
               v-for="t in frameTypes"
@@ -205,11 +179,11 @@ const showDone = ref(false)
             </button>
           </div>
         </PropRow>
-        <PropRow v-if="isDesign" label="File" for="p-source" :cols="1">
+        <PropRow v-if="!isUrl" label="File" for="p-source" :cols="1">
           <div class="flex gap-1">
             <Input id="p-source" size="sm" class="min-w-0 flex-1" :model-value="frame.source?.file ?? ''" placeholder="Not chosen yet" @change="setSource" />
-            <Tooltip text="Choose a component">
-              <Button variant="ghost" size="icon-sm" aria-label="Choose a component" data-picker-toggle @click="choose('component')"><ListFilter /></Button>
+            <Tooltip text="Choose a .vue file">
+              <Button variant="ghost" size="icon-sm" aria-label="Choose a .vue file" data-picker-toggle @click="choose(isDesign ? 'component' : 'page')"><ListFilter /></Button>
             </Tooltip>
           </div>
         </PropRow>
@@ -221,12 +195,14 @@ const showDone = ref(false)
             </Tooltip>
           </div>
         </PropRow>
-        <p class="text-[11px] leading-4 fg-ghost">
-          A component frame shows one .vue file; a page frame runs a URL of your app, like a browser. Switching keeps the frame's place and size.
-        </p>
       </PanelSection>
 
-      <PanelSection title="Notes">
+      <PanelSection title="Notes" hint="Press C, then click a frame to pin a note: what the screen should do or show. Completed notes leave the canvas and stay here. Notes are saved in the canvas file, where developers and AI assistants read them.">
+        <template #actions>
+          <Tooltip text="Add a note" shortcut="C">
+            <Button variant="ghost" size="icon-xs" class="fg-ghost" aria-label="Add a note" @click="runAction({ type: 'annotate' })"><MessageSquarePlus /></Button>
+          </Tooltip>
+        </template>
         <ol v-if="openNotes.length" class="-mx-1.5 flex flex-col gap-0.5">
           <li
             v-for="{ n, num } in openNotes"
@@ -252,7 +228,7 @@ const showDone = ref(false)
           </li>
         </ol>
         <p v-else-if="doneNotes.length" class="type-body-s fg-ghost">All notes are completed.</p>
-        <Button v-else variant="secondary" size="sm" class="self-start text-xs" @click="runAction({ type: 'annotate' })"><MessageSquarePlus /> Add a note</Button>
+        <p v-else class="type-body-s fg-ghost">No notes yet. Press <Kbd>C</Kbd> and click on the frame to pin one.</p>
 
         <!-- Completed notes: hidden on the canvas, kept here. -->
         <div v-if="doneNotes.length" class="flex flex-col gap-0.5">
@@ -289,7 +265,6 @@ const showDone = ref(false)
             </li>
           </ol>
         </div>
-        <p class="text-[11px] leading-4 fg-ghost">Press <Kbd>C</Kbd>, then click on a frame to pin a note: what the screen should do or show. Completed notes are hidden on the canvas and kept here. Notes are saved in the canvas file, where developers and AI assistants read them.</p>
       </PanelSection>
 
       <PanelSection title="Layout">
@@ -297,8 +272,8 @@ const showDone = ref(false)
           <Input id="p-x" size="sm" type="number" suffix="X" :model-value="frame.x" aria-label="X position" @change="patchFrame(id(), { x: int($event) })" />
           <Input size="sm" type="number" suffix="Y" :model-value="frame.y" aria-label="Y position" @change="patchFrame(id(), { y: int($event) })" />
         </PropRow>
-        <PropRow v-if="!isDesign" label="Device" :cols="1">
-          <Select size="sm" :model-value="device" :options="deviceOptions" placeholder="Custom" @update:model-value="applyDevice($event)" />
+        <PropRow v-if="!isDesign" label="Screen" :cols="1">
+          <ToggleGroup label="Screen size" :model-value="device" :options="devices" @update:model-value="applyDevice($event)" />
         </PropRow>
         <PropRow label="Width" for="p-w">
           <Input
@@ -334,19 +309,15 @@ const showDone = ref(false)
         </PropRow>
       </PanelSection>
 
-      <PanelSection v-if="isDesign" title="Component">
-        <PropRow label="Scenario" for="p-scenario" :cols="1">
+      <PanelSection v-if="!isUrl" :title="isDesign ? 'Component' : 'Page'">
+        <PropRow label="Scenario" for="p-scenario" :cols="1" hint="A name .visual-canvas/preview.ts can read in setup(app, context), for example to pick a locale or seed a store. Changing it reloads the frame.">
           <Input id="p-scenario" size="sm" :model-value="frame.scenario ?? ''" placeholder="e.g. tr" @change="patchFrame(id(), { scenario: text($event) || undefined })" />
         </PropRow>
-        <p class="text-[11px] leading-4 fg-ghost">A name your <code class="type-code-xs">.visual-canvas/preview.ts</code> can read from <code class="type-code-xs">setup(app, context)</code>, for example to pick a locale or seed a store. Changing it reloads the frame.</p>
-        <PropRow label="Props" for="p-props" stacked>
-          <Textarea id="p-props" v-model="propsText" size="sm" rows="4" spellcheck="false" placeholder='{ "isDark": true }' class="font-mono" :aria-invalid="propsError ? 'true' : undefined" @change="setProps" />
-        </PropRow>
-        <p v-if="propsError" class="text-[11px] leading-4 fg-error">{{ propsError }}</p>
-        <p v-else class="text-[11px] leading-4 fg-ghost">JSON passed to the component as props. Several frames can show one component in different states.</p>
       </PanelSection>
 
-      <PanelSection v-if="isDesign" title="Presentation">
+      <PropControls v-if="!isUrl" :frame="frame" />
+
+      <PanelSection v-if="!isUrl" title="Presentation" hint="Frame settings only: they never change the component's own CSS.">
         <PropRow label="Background" for="p-bg" :cols="1">
           <ColorPicker id="p-bg" :model-value="frame.presentation?.background ?? ''" @update:model-value="setPres({ background: $event || undefined })" />
         </PropRow>
@@ -356,40 +327,39 @@ const showDone = ref(false)
         <PropRow label="Overflow" :cols="1">
           <Select size="sm" :model-value="frame.presentation?.overflow ?? 'visible'" :options="overflowOptions" @update:model-value="setPres({ overflow: $event === 'visible' ? undefined : ($event as Presentation['overflow']) })" />
         </PropRow>
-        <PropRow label="Align" :cols="1">
+        <PropRow label="Align" :cols="1" hint="Places the component inside a fixed-size frame (centred by default). Hug frames fit their content.">
           <div class="grid grid-cols-2 gap-2">
             <ToggleGroup label="Horizontal alignment" :model-value="frame.presentation?.alignment ?? 'center'" :options="hAlign" @update:model-value="setPres({ alignment: ($event === 'center' ? undefined : $event) as Presentation['alignment'] })" />
             <ToggleGroup label="Vertical alignment" :model-value="frame.presentation?.verticalAlignment ?? 'center'" :options="vAlign" @update:model-value="setPres({ verticalAlignment: ($event === 'center' ? undefined : $event) as Presentation['verticalAlignment'] })" />
           </div>
         </PropRow>
-        <PropRow label="HTML class" for="p-html" :cols="1">
-          <Input id="p-html" size="sm" :model-value="frame.presentation?.htmlAttributes?.class ?? ''" placeholder="dark" @change="setHtmlClass" />
+        <PropRow label="Theme" :cols="1" hint="Dark puts class=&quot;dark&quot; on the frame's <html>. Write dark styles under .dark (Tailwind's dark: in class mode, shadcn) and they show here.">
+          <ToggleGroup label="Theme" :model-value="frame.presentation?.theme ?? 'light'" :options="themes" @update:model-value="setPres({ theme: $event === 'dark' ? 'dark' : undefined })" />
         </PropRow>
-        <p class="text-[11px] leading-4 fg-ghost">Frame settings only. They never change the component's own CSS. Alignment places the component inside fixed-size frames (centred by default; hug frames fit their content). The HTML class lets one frame show a dark theme (Tailwind <code class="type-code-xs">dark</code>); other attributes, like <code class="type-code-xs">data-theme</code>, can be set in the canvas file.</p>
       </PanelSection>
 
     </template>
 
     <template v-else-if="state.current">
       <header class="flex flex-col gap-1.5 border-b p-3">
-        <strong class="type-heading-4">Canvas</strong>
-        <span class="type-code-xs fg-ghost truncate">{{ state.current }}</span>
+        <div class="flex items-center gap-2">
+          <strong class="type-heading-4">Canvas</strong>
+          <Tooltip :text="`${state.canvas?.frames.length ?? 0} frames. Click a frame's title to select it; drag the title to move it and its edges to resize.`" :delay="1000">
+            <Badge variant="neutral">{{ state.canvas?.frames.length ?? 0 }}</Badge>
+          </Tooltip>
+          <Tooltip text="Reset view">
+            <Button variant="ghost" size="icon-xs" class="fg-ghost ml-auto" aria-label="Reset view" @click="resetView"><LocateFixed /></Button>
+          </Tooltip>
+        </div>
+        <span class="type-code-s fg-ghost truncate">{{ state.current }}</span>
       </header>
-      <PanelSection>
-        <PropRow label="Frames" :cols="1">
-          <div><Badge variant="neutral">{{ state.canvas?.frames.length ?? 0 }}</Badge></div>
-        </PropRow>
-        <p class="type-body-s fg-ghost">Click a frame's title to select it. Drag the title to move it, and drag its edges to resize.</p>
-        <Button variant="secondary" size="sm" class="self-start text-xs" @click="resetView">Reset view</Button>
-      </PanelSection>
-      <PanelSection title="Shortcuts (as in Figma)">
+      <PanelSection title="Shortcuts (as in Figma)" hint="Ctrl instead of ⌘ on Windows and Linux.">
         <dl class="flex flex-col gap-1.5">
           <div v-for="[label, keys] in shortcuts" :key="label" class="flex items-center justify-between gap-3">
             <dt class="type-body-s fg-ghost">{{ label }}</dt>
             <dd class="flex flex-wrap justify-end gap-1"><Kbd v-for="k in keys" :key="k">{{ k }}</Kbd></dd>
           </div>
         </dl>
-        <p class="text-[11px] leading-4 fg-ghost">Ctrl instead of ⌘ on Windows and Linux.</p>
       </PanelSection>
       <PanelSection>
         <Button

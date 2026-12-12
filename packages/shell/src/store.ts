@@ -351,14 +351,19 @@ function placeNewFrame(c: Canvas, size: { w: number; h: number }): { x: number; 
 }
 
 /** Add a frame, bound to a component (design) or a URL (page) when one is given. */
+/** The size a new page frame starts at (the Web screen size). */
+export const PAGE_SIZE = { width: 1440, height: 900 }
+
 export function addFrame(type: Frame['type'], init: { source?: SourceRef; url?: string } = {}) {
   let id = ''
   mutate((c) => {
-    const { x, y } = placeNewFrame(c, type === 'design' ? { w: 320, h: 200 } : { w: 375, h: 640 })
+    // Both types draw a .vue file: a component frame fits its content, a page frame starts at the Web screen size.
+    const { x, y } = placeNewFrame(c, type === 'design' ? { w: 320, h: 200 } : { w: PAGE_SIZE.width, h: PAGE_SIZE.height })
+    const name = init.source ? frameNameFor(init.source.file) : init.url ? pageNameFor(init.url) : type === 'design' ? 'Component' : 'Page'
     const frame: Frame =
       type === 'design'
-        ? { id: nextFrameId(c), name: init.source ? frameNameFor(init.source.file) : 'Component', type, source: init.source ?? null, x, y, width: 'hug', height: 'hug' }
-        : { id: nextFrameId(c), name: pageNameFor(init.url ?? '/'), type, source: null, url: init.url ?? '/', x, y, width: 375, height: 640 }
+        ? { id: nextFrameId(c), name, type, source: init.source ?? null, x, y, width: 'hug', height: 'hug' }
+        : { id: nextFrameId(c), name, type, source: init.source ?? null, ...(init.url ? { url: init.url } : {}), x, y, ...PAGE_SIZE }
     c.frames.push(frame)
     state.selected = id = frame.id
   })
@@ -378,41 +383,26 @@ export function bindSource(frameId: string, file: string) {
     const f = c.frames.find((x) => x.id === frameId)
     if (!f) return
     const rename = autoNamed(f)
-    f.type = 'design'
+    // The frame keeps its type: a page frame shows the file as a page.
     f.source = { file }
     delete f.url
     if (rename) f.name = frameNameFor(file)
   })
 }
 
-/** Make a frame show a page of the app (a component frame becomes a page frame). */
-export function bindPage(frameId: string, url: string) {
-  mutate((c) => {
-    const f = c.frames.find((x) => x.id === frameId)
-    if (!f) return
-    const rename = autoNamed(f)
-    const wasDesign = f.type === 'design'
-    f.type = 'page'
-    f.source = null
-    f.url = url
-    if (wasDesign && f.width === 'hug') f.width = 375
-    if (wasDesign && f.height === 'hug') f.height = 640
-    if (rename) f.name = pageNameFor(url)
-  })
-}
-
-/** Switch a frame between component and page. It keeps its place and size; what it shows is cleared. */
 export function setFrameType(frameId: string, type: Frame['type']) {
   const f = state.canvas?.frames.find((x) => x.id === frameId)
   if (!f || f.type === type) return
-  if (type === 'page') return bindPage(frameId, '') // choose the page later
+  // The .vue file stays: only how it is laid out changes. A page needs a screen size, so a hug side gets the Web size.
   mutate((c) => {
     const g = c.frames.find((x) => x.id === frameId)!
-    const rename = autoNamed(g)
-    g.type = 'design'
-    g.source = null
+    g.type = type
     delete g.url
-    if (rename) g.name = 'Component'
+    if (type === 'page') {
+      if (g.width === 'hug') g.width = PAGE_SIZE.width
+      if (g.height === 'hug') g.height = PAGE_SIZE.height
+    }
+    if (!g.source && (g.name === 'Component' || g.name === 'Page')) g.name = type === 'design' ? 'Component' : 'Page'
   })
 }
 
