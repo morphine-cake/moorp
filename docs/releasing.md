@@ -19,10 +19,10 @@ CI (GitHub Actions) runs build, typecheck and tests on every push; it does not r
 You need to be logged in (`npm login`) with 2FA on the account, and to be an owner of the `@moorp` organization. Publish the tarballs the check produced (not `npm publish` from a package folder: only `pnpm pack` rewrites `workspace:*` to real versions). Run these from the repository root. The path must start with `./`, otherwise npm reads `dist-release/...` as a GitHub `owner/repo` and fails with "Repository not found". Pass `--tag` explicitly: for a tarball npm ignores `publishConfig.tag`. (It would default to `latest` anyway, but a release under another tag, a beta say, needs it.)
 
 ```bash
-npm publish ./dist-release/moorp-core-0.3.0.tgz --tag latest
-npm publish ./dist-release/moorp-vue-0.3.0.tgz --tag latest
-npm publish ./dist-release/moorp-shell-0.3.0.tgz --tag latest
-npm publish ./dist-release/moorp-0.3.0.tgz --tag latest
+npm publish ./dist-release/moorp-core-0.4.0.tgz --tag latest
+npm publish ./dist-release/moorp-vue-0.4.0.tgz --tag latest
+npm publish ./dist-release/moorp-shell-0.4.0.tgz --tag latest
+npm publish ./dist-release/moorp-0.4.0.tgz --tag latest
 ```
 
 Order matters: `@moorp/vue` and `@moorp/shell` depend on `@moorp/core`, and `moorp` depends on `@moorp/core` and `@moorp/shell`, all pinned to the exact version. Each command asks you to confirm in the browser.
@@ -70,3 +70,8 @@ Bump `version` in all four `package.json` files to the same value (`0.2.1` for f
   - **Frames:** a 1px outline shows the frame edge when the design background matches the canvas, in light and dark.
   - **Fix:** a frame's Background is no longer hidden behind the app's own `body` background (`@moorp/vue`).
   - **Server:** `GET /__moorp/api/sources` lists the project's `.vue` file names, skipping `node_modules`, build output and hidden folders; file contents are never read.
+- `0.4.0`: prop controls, a theme switch, and page frames that draw a `.vue` file. Canvases made with 0.3 open unchanged. Going back is not guaranteed: 0.3 rejects a page frame without a `url`, which 0.4 saves for page frames that draw a file.
+  - **Prop controls:** the Props section reads the component's prop types (`vue-component-meta`, new dependency of `moorp`) and shows a control per prop: a select for unions and booleans, text, number, or JSON. Edits apply live and are saved in the frame's `props`; the list follows edits to the component. Needs `typescript` in the project; without it the panel says how to add it. An icon in the Props header switches to editing the props as JSON. **Server:** `GET /__moorp/api/props?file=&export=` returns the controls; it only reads `.vue`, `.ts` and `.js` files inside the project.
+  - **Theme switch:** a Light / Dark switch in Presentation sets `presentation.theme`. Dark puts `class="dark"` and `color-scheme: dark` on the preview's `<html>`, the convention projects follow for their dark styles. `setup` in `.visual-canvas/preview.ts` receives `context.theme` (`@moorp/vue`).
+  - **Page frames draw a `.vue` file,** like component frames: a component frame fits its content, a page frame is laid out like a web page at a screen size, picked with Mobile 375, Tablet 768, Web 1440 or Web large 1920. Switching the type keeps the file, and both tabs of the frame picker list `.vue` files. `url` is no longer required; a page frame saved with only a URL still embeds it. The picker no longer reads the app's router pages or prototype screens.
+  - **Panel:** help texts move into tooltips, a Canvas header with the frame count and Reset view, a Notes header button and an empty state, a code icon to open the source, and the frame id and width × height in the canvas title bar.
