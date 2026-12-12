@@ -4,7 +4,7 @@ import type { Presentation } from './manifest.ts'
 export const PROTOCOL = 'moorp/1'
 
 export type ShellToPreview =
-  | { protocol: typeof PROTOCOL; type: 'init'; frameId: string; source: { file: string; export?: string }; scenario?: string; hug: boolean; presentation?: Presentation; props?: Record<string, unknown> }
+  | { protocol: typeof PROTOCOL; type: 'init'; frameId: string; source: { file: string; export?: string }; scenario?: string; hug: boolean; presentation?: Presentation; props?: Record<string, unknown>; /** A page frame: lay out like a web page (full width, the document scrolls). */ page?: boolean }
   /** A running prototype: the browser bar's back, forward, reload, or an address typed into it. */
   | { protocol: typeof PROTOCOL; type: 'navigate'; frameId: string; action: 'push' | 'back' | 'forward' | 'reload'; path?: string }
   /** The frame is selected on the canvas: only then may a wheel scroll its content (otherwise it pans the canvas). */

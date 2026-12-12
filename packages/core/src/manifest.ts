@@ -16,6 +16,12 @@ export type Presentation = {
   /** Vertical position of the component in a fixed-size frame. */
   verticalAlignment?: 'start' | 'center' | 'end'
   overflow?: 'visible' | 'hidden' | 'scroll'
+  /**
+   * The frame's colour theme. `dark` follows one convention: `class="dark"` and `color-scheme: dark` on the preview's
+   * `<html>` (Tailwind's class mode and shadcn work as they are). Projects with another theme switch read
+   * `context.theme` in `.visual-canvas/preview.ts`. Absent means light.
+   */
+  theme?: 'light' | 'dark'
   /** Attributes set on the preview document's `<html>` element, e.g. `{ "class": "dark" }` or `{ "data-theme": "dark" }`. */
   htmlAttributes?: Record<string, string>
 }
@@ -51,9 +57,12 @@ export type Frame = {
   /** Editable display name. */
   name: string
   type: FrameType
-  /** Null until Claude Code/Codex (or the user) binds a source. */
+  /**
+   * The .vue file the frame draws, for both types: a component frame fits its content, a page frame is a screen size.
+   * Null until Claude Code/Codex (or the user) binds a source.
+   */
   source: SourceRef | null
-  /** For page frames, the URL or route to embed. */
+  /** Older page frames: a URL of the running app to embed, used when the frame has no `source`. */
   url?: string
   x: number
   y: number
@@ -159,7 +168,7 @@ export function validateCanvas(input: unknown): string[] {
     if (f.scenario !== undefined && typeof f.scenario !== 'string') errors.push(`${p}.scenario must be a string`)
     if (f.props !== undefined && (typeof f.props !== 'object' || f.props === null || Array.isArray(f.props))) errors.push(`${p}.props must be an object`)
     errors.push(...validateAnnotations(f.annotations, `${p}.annotations`))
-    if (f.type === 'page' && typeof f.url !== 'string') errors.push(`${p}.url is required for page frames`)
+    if (f.url !== undefined && typeof f.url !== 'string') errors.push(`${p}.url must be a string`)
     if (f.source !== null) {
       const s = f.source as Record<string, unknown> | undefined
       if (typeof s !== 'object' || s === null || typeof s.file !== 'string') errors.push(`${p}.source must be null or { file }`)
@@ -204,6 +213,7 @@ function validatePresentation(value: unknown, at: string): string[] {
   if (p.verticalAlignment !== undefined && !['start', 'center', 'end'].includes(p.verticalAlignment as string)) errors.push(`${at}.verticalAlignment must be "start", "center" or "end"`)
   if (p.alignment !== undefined && !['start', 'center', 'end'].includes(p.alignment as string)) errors.push(`${at}.alignment must be "start", "center" or "end"`)
   if (p.overflow !== undefined && !['visible', 'hidden', 'scroll'].includes(p.overflow as string)) errors.push(`${at}.overflow must be "visible", "hidden" or "scroll"`)
+  if (p.theme !== undefined && p.theme !== 'light' && p.theme !== 'dark') errors.push(`${at}.theme must be "light" or "dark"`)
   if (p.htmlAttributes !== undefined) {
     const a = p.htmlAttributes
     if (typeof a !== 'object' || a === null || Array.isArray(a)) errors.push(`${at}.htmlAttributes must be an object`)

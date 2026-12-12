@@ -16,6 +16,11 @@ export type PreviewContext = {
   standalone: boolean
   /** The prototype's name, when running one. */
   prototype?: string
+  /**
+   * The frame's theme. Moorp already puts `class="dark"` on `<html>` for dark frames; use this for a theme switch of your
+   * own (a Vuetify or Quasar theme, a store). The frame reloads when it changes, so `setup` sees the new value.
+   */
+  theme: 'light' | 'dark'
 }
 
 /** The parts of `vue-router` a prototype uses (kept structural so the adapter does not depend on it). */
@@ -71,6 +76,7 @@ export function startPreview({ load, setup, root, loadRouter }: PreviewOptions):
   /** A prototype lays out like a web page (full width, document scroll) instead of centring one component. */
   let page = false
   let scenario: string | undefined
+  let theme: 'light' | 'dark' = 'light'
   let frameType: 'design' | 'prototype' = 'design'
   // Reactive so a props edit re-renders the mounted component instead of remounting it.
   const props = reactive<Record<string, unknown>>({})
@@ -94,9 +100,20 @@ export function startPreview({ load, setup, root, loadRouter }: PreviewOptions):
 
   /** Frame presentation lives in the preview document, around the component, never in the component's own CSS. */
   let appliedAttrs: Record<string, string> = {}
+  let addedDark = false
   function applyPresentation(p: Presentation = {}) {
     const html = document.documentElement
     applyHtmlAttributes(html, p.htmlAttributes ?? {})
+    // The dark-theme convention: `dark` class and colour scheme on <html>. The class is only removed if Moorp added it.
+    theme = p.theme === 'dark' ? 'dark' : 'light'
+    if (theme === 'dark' && !html.classList.contains('dark')) {
+      html.classList.add('dark')
+      addedDark = true
+    } else if (theme === 'light' && addedDark) {
+      html.classList.remove('dark')
+      addedDark = false
+    }
+    html.style.colorScheme = theme === 'dark' ? 'dark' : ''
     // The app's global CSS often paints the page (body { background: ... }), which would cover a background set on
     // <html> alone. The frame background replaces the page background, not the component's own.
     let bg = document.getElementById('moorp-background') as HTMLStyleElement | null
@@ -135,7 +152,7 @@ export function startPreview({ load, setup, root, loadRouter }: PreviewOptions):
     }
   }
 
-  const context = (): PreviewContext => ({ frameId, scenario, props: { ...props }, frameType, standalone, ...(prototypeName ? { prototype: prototypeName } : {}) })
+  const context = (): PreviewContext => ({ frameId, scenario, props: { ...props }, frameType, standalone, theme, ...(prototypeName ? { prototype: prototypeName } : {}) })
   const fail = (err: unknown) => post({ type: 'error', message: err instanceof Error ? err.message : String(err) } as never)
 
   async function mount(file: string, exportName?: string) {
@@ -248,8 +265,9 @@ export function startPreview({ load, setup, root, loadRouter }: PreviewOptions):
       const body = await getJson<{ canvas: { frames: Frame[] } | null }>('/__moorp/api/canvas?path=' + encodeURIComponent(canvasPath))
       const frame = body.canvas?.frames.find((f) => f.id === query.get('frame'))
       if (!frame) throw new Error(`No frame "${query.get('frame')}" in canvas "${canvasPath}".`)
-      if (frame.type !== 'design' || !frame.source) throw new Error('Only design frames with a source can be opened on their own.')
+      if (!frame.source) throw new Error('Only frames that show a .vue file can be opened on their own.')
       frameId = frame.id
+      page = frame.type === 'page'
       scenario = frame.scenario
       document.title = frame.name
       setProps(frame.props)
@@ -266,6 +284,8 @@ export function startPreview({ load, setup, root, loadRouter }: PreviewOptions):
     if (msg.type === 'init') {
       frameId = msg.frameId
       hug = msg.hug
+      // A page frame lays out like a web page: full width, and the document scrolls.
+      page = !!msg.page
       scenario = msg.scenario
       applyPresentation(msg.presentation)
       setProps(msg.props)

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { ExternalLink, Trash2 } from 'lucide-vue-next'
+import { Code, Trash2 } from 'lucide-vue-next'
 import { openSourceFile } from '../store'
 import { columnKind, deleteTable, ws } from '../workspace'
 import PanelSection from './PanelSection.vue'
@@ -36,7 +36,7 @@ function remove() {
             <Badge v-for="c in ws.columns" :key="c" variant="neutral">{{ c }} · {{ columnKind(c) }}</Badge>
           </div>
         </PropRow>
-        <Button variant="secondary" size="sm" class="self-start text-xs" @click="openSourceFile(file)"><ExternalLink /> Open JSON in editor</Button>
+        <Button variant="secondary" size="sm" class="self-start text-xs" @click="openSourceFile(file)"><Code /> Open JSON in editor</Button>
       </PanelSection>
 
       <PanelSection title="Use it in a component">

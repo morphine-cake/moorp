@@ -20,7 +20,9 @@ const PREVIEW_TS = `import type { App } from 'vue'
 
 // context.scenario is the frame's "scenario" (a name you choose in the properties panel), for
 // example a locale or a store preset: app.use(createI18n({ locale: context.scenario ?? 'en' })).
-export function setup(app: App, context: { frameId: string; scenario?: string; props: Record<string, unknown>; frameType: 'design' | 'prototype' }) {
+// Dark frames get class="dark" on <html>, so styles under .dark (Tailwind's dark: in class mode)
+// just work. Another theme switch can read context.theme ('light' or 'dark').
+export function setup(app: App, context: { frameId: string; scenario?: string; props: Record<string, unknown>; frameType: 'design' | 'prototype'; theme: 'light' | 'dark' }) {
   // app.use(createPinia())
 }
 `

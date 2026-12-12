@@ -21,6 +21,25 @@
   color: var(--text);
   -webkit-font-smoothing: antialiased;
 }
+/* Dark theme, following Moorp's convention: a "dark" class on <html>. */
+:root.dark {
+  --bg: #111114;
+  --surface: #1a1a1f;
+  --border: #2c2c33;
+  --text: #ececf1;
+  --muted: #9a9aa5;
+  --faint: #6b6b75;
+  --accent: #7c9bff;
+  --accent-soft: #1d2440;
+  --green: #4ade80;
+  --green-soft: #12291c;
+  --amber: #fbbf24;
+  --amber-soft: #2d2412;
+  --red: #fb923c;
+  --red-soft: #2e1c12;
+  --shadow: 0 1px 2px rgb(0 0 0 / 0.4);
+  color-scheme: dark;
+}
 *, *::before, *::after { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); }
 h1, h2, h3, p { margin: 0; }

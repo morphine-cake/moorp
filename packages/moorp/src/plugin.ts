@@ -14,6 +14,7 @@ import { HttpError, assertSameOrigin, assertSameOriginJson, readJson, send } fro
 import { openInEditor } from './open-source.ts'
 import { serveStatic } from './static.ts'
 import { listSources } from './sources.ts'
+import { createPropReader } from './props.ts'
 
 /** The name notes are signed with: the project's `git config user.name`, else the OS user. Read once per server. */
 function authorName(root: string): string {
@@ -112,6 +113,7 @@ startPreview({
       const store = createCanvasStore(root)
       const data = createDataStore(root)
       const prototypes = createPrototypeStore(root)
+      const propReader = createPropReader(root)
       const sse = new Set<ServerResponse>()
 
       // The shell's own build: when it changes (working on Moorp itself), open shells reload.
@@ -129,6 +131,16 @@ startPreview({
         if (file === shellIndex) emit({ type: 'shell', path: '' })
       }
       server.watcher.on('add', changed).on('change', changed).on('unlink', changed)
+      // Code edits can change a component's props: open panels read them again (once per burst of saves).
+      let codeTimer: ReturnType<typeof setTimeout> | undefined
+      const codeChanged = () => {
+        clearTimeout(codeTimer)
+        codeTimer = setTimeout(() => emit({ type: 'code', path: '' }), 300)
+      }
+      server.watcher
+        .on('change', (f) => propReader.changed(f) && codeChanged())
+        .on('add', () => propReader.reload())
+        .on('unlink', () => propReader.reload())
       const heartbeat = setInterval(() => sse.forEach((c) => c.write(': keep-alive\n\n')), 25_000)
       heartbeat.unref()
       server.httpServer?.on('close', () => clearInterval(heartbeat))
@@ -158,6 +170,7 @@ startPreview({
         if (route === '/api/info' && method === 'GET') return send(res, 200, { root: path.basename(root), adapter, hasPreviewSetup: !!previewSetup(), user: (user ??= authorName(root)) })
         if (route === '/api/canvases' && method === 'GET') return send(res, 200, { canvases: store.list() })
         if (route === '/api/sources' && method === 'GET') return send(res, 200, { sources: listSources(root) })
+        if (route === '/api/props' && method === 'GET') return send(res, 200, await propReader.read(url.searchParams.get('file') ?? '', url.searchParams.get('export') ?? undefined))
         if (route === '/api/outline' && method === 'GET') return send(res, 200, { outline: store.outline() })
         if (route === '/api/color-tokens' && method === 'GET') return send(res, 200, { tokens: scanColorTokens(root) })
         if (route === '/api/frame-check' && method === 'GET') {
