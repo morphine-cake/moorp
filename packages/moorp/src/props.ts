@@ -84,22 +84,43 @@ type Checker = { getComponentMeta(file: string, exportName?: string): { props: M
 
 /**
  * Reads component props from their TypeScript types with vue-component-meta (the Vue language tools' reader). It is
- * loaded on first use, and only works when the project has `typescript` installed. The checker follows the project's
- * tsconfig (`tsconfig.app.json` from create-vue, else `tsconfig.json`), so path aliases and imported types resolve.
+ * loaded on first use. The checker follows the project's tsconfig (`tsconfig.app.json` from create-vue, else
+ * `tsconfig.json`), so path aliases and imported types resolve.
+ *
+ * It runs on Moorp's own TypeScript 5, not the project's: TypeScript 7 (the native compiler, npm's `latest` since
+ * 2026) has no JavaScript API, and a project may have no TypeScript at all. npm shares one copy when the project's is
+ * a matching 5.x.
  */
 export function createPropReader(root: string) {
   let checker: Promise<Checker | string> | null = null
   const load = (): Promise<Checker | string> =>
-    (checker ??= import('vue-component-meta').then(
-      (meta) => {
-        const options = { noDeclarations: true, schema: { ignore: ['MouseEvent', 'KeyboardEvent', 'Event', 'HTMLElement'] } }
-        const tsconfig = ['tsconfig.app.json', 'tsconfig.json'].map((f) => path.join(root, f)).find((f) => existsSync(f))
-        return (tsconfig
-          ? meta.createChecker(tsconfig, options)
-          : meta.createCheckerByJson(root, { include: ['**/*.vue', '**/*.ts'], exclude: ['node_modules', 'dist'] }, options)) as unknown as Checker
-      },
-      () => 'Prop controls need TypeScript in the project: npm i -D typescript',
-    ))
+    (checker ??= (async () => {
+      const [{ default: ts }, core, { createCheckerBase }] = await Promise.all([
+        import('typescript'),
+        import('@vue/language-core'),
+        import('vue-component-meta/lib/checker.js'),
+      ])
+      const options = { noDeclarations: true, schema: { ignore: ['MouseEvent', 'KeyboardEvent', 'Event', 'HTMLElement'] } }
+      const tsconfig = ['tsconfig.app.json', 'tsconfig.json'].map((f) => path.join(root, f)).find((f) => existsSync(f))?.replace(/\\/g, '/')
+      const base = root.replace(/\\/g, '/')
+      // The same as vue-component-meta's createChecker / createCheckerByJson, with this TypeScript passed in.
+      const vueFiles = (vueOptions: Parameters<typeof core.getAllExtensions>[0]) =>
+        core.getAllExtensions(vueOptions).map((extension) => ({ extension: extension.slice(1), isMixedContent: true, scriptKind: ts.ScriptKind.Deferred }))
+      const files = tsconfig
+        ? () => {
+            const commandLine = core.createParsedCommandLine(ts, ts.sys, tsconfig)
+            const json = ts.readJsonConfigFile(tsconfig, ts.sys.readFile)
+            const { fileNames } = ts.parseJsonSourceFileConfigFileContent(json, ts.sys, path.posix.dirname(tsconfig), {}, tsconfig, undefined, vueFiles(commandLine.vueOptions))
+            return [commandLine, fileNames] as [typeof commandLine, string[]]
+          }
+        : () => {
+            const json = { include: ['**/*.vue', '**/*.ts'], exclude: ['node_modules', 'dist'] }
+            const commandLine = core.createParsedCommandLineByJson(ts, ts.sys, base, json)
+            const { fileNames } = ts.parseJsonConfigFileContent(json, ts.sys, base, {}, undefined, undefined, vueFiles(commandLine.vueOptions))
+            return [commandLine, fileNames] as [typeof commandLine, string[]]
+          }
+      return createCheckerBase(ts, files, options, tsconfig ? path.posix.dirname(tsconfig) : base) as unknown as Checker
+    })().catch((e) => `Could not start the prop reader: ${e instanceof Error ? e.message.split('\n')[0] : String(e)}`))
 
   return {
     /** The props of `file` (a path from the project root), or why they could not be read. */

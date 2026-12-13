@@ -50,8 +50,14 @@ importers:
       '@moorp/shell':
         specifier: workspace:*
         version: link:../shell
+      '@vue/language-core':
+        specifier: 3.4.1
+        version: 3.4.1
+      typescript:
+        specifier: ^5.6.0
+        version: 5.9.3
       vue-component-meta:
-        specifier: ^3.4.1
+        specifier: 3.4.1
         version: 3.4.1(typescript@5.9.3)
     devDependencies:
       '@types/node':
