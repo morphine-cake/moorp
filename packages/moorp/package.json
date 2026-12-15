@@ -1,6 +1,6 @@
 {
   "name": "moorp",
-  "version": "0.4.1",
+  "version": "0.5.0",
   "description": "Local-first visual workspace for code-driven frontend design: an infinite canvas of live Page and Design frames.",
   "license": "MIT",
   "keywords": [
@@ -25,7 +25,7 @@
     "README.md"
   ],
   "scripts": {
-    "build": "tsc -p tsconfig.json && chmod +x dist/cli.js",
+    "build": "rm -rf dist && tsc -p tsconfig.json && chmod +x dist/cli.js",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "node --test --experimental-strip-types src/*.test.ts"
   },
