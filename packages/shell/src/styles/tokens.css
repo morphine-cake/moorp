@@ -3,30 +3,35 @@
  * LAYER 1 primitives, LAYER 2 the Tailwind theme bridge, the type scale and token utilities, and
  * LAYER 3 semantic tokens for light (:root) and dark (.dark). Names are identical, so a component
  * written for codeva ports here by copying its class strings.
+ *
+ * Moorp's own differences, keep them when syncing from codeva:
+ * - The neutral scale is pure grey (equal red, green and blue), not codeva's zinc: a canvas tool should not tint
+ *   the designs it shows.
+ * - Dark --border-base is 8% white (codeva: 14%), matching light's 8%, so dividers stay quiet on dark surfaces.
  */
 
 @custom-variant dark (&:is(.dark *));
 
 /* ==========================================================================
    LAYER 1: PRIMITIVE COLORS
-   Custom neutral palette from Figma + Tailwind accent colors used as-is
+   Neutral palette: pure grey (Tailwind's neutral scale), see the note above; Tailwind accent colors used as-is
    ========================================================================== */
 
 :root {
   /* ── Neutral Primitives (from Figma) ── */
   --neutral-0: #ffffff;
   --neutral-50: #fafafa;
-  --neutral-100: #f4f4f5;
-  --neutral-200: #e4e4e7;
-  --neutral-300: #d4d4d8;
-  --neutral-400: #a1a1aa;
-  --neutral-500: #71717a;
-  --neutral-600: #52525b;
-  --neutral-700: #3f3f46;
-  --neutral-800: #27272a;
-  --neutral-900: #18181b;
-  --neutral-950: #111112;
-  --neutral-1000: #09090b;
+  --neutral-100: #f5f5f5;
+  --neutral-200: #e5e5e5;
+  --neutral-300: #d4d4d4;
+  --neutral-400: #a3a3a3;
+  --neutral-500: #737373;
+  --neutral-600: #525252;
+  --neutral-700: #404040;
+  --neutral-800: #262626;
+  --neutral-900: #171717;
+  --neutral-950: #111111;
+  --neutral-1000: #0a0a0a;
 }
 
 /* ==========================================================================
@@ -779,23 +784,23 @@
   );
 
   /* ── field (Figma node 70:1783) ── */
-  --field-bg: #09090b00;
-  --field-bg-hover: #09090b0a;
+  --field-bg: #0a0a0a00;
+  --field-bg-hover: #0a0a0a0a;
   --field-bg-focus: #ffffff;
   --field-bg-error: #ffffff;
-  --field-bg-disable: #09090b00;
-  --field-fg: #09090b;
-  --field-fg-placeholder: #09090b66;
-  --field-fg-disable: #09090b99;
-  --field-border: #09090b14;
+  --field-bg-disable: #0a0a0a00;
+  --field-fg: #0a0a0a;
+  --field-fg-placeholder: #0a0a0a66;
+  --field-fg-disable: #0a0a0a99;
+  --field-border: #0a0a0a14;
   --field-border-focus: #4f46e5;
   --field-border-error: #ef4444;
-  --field-border-disable: #09090b0f;
+  --field-border-disable: #0a0a0a0f;
   --field-shadow-focus: #e0e7ff;
   --field-shadow-error: #fee2e2;
-  --field-bg-selected: #09090b0f;
-  --field-fg-subtle: #3f3f46;
-  --field-fg-ghost: #71717a;
+  --field-bg-selected: #0a0a0a0f;
+  --field-fg-subtle: #404040;
+  --field-fg-ghost: #737373;
 
   /* ── chart ── */
   --chart-success-light: var(--color-emerald-400);
@@ -1014,8 +1019,8 @@
   --bg-card: var(--neutral-950);
   --bg-menu: var(--neutral-800);
 
-  /* ── border ── */
-  --border-base: color-mix(in srgb, var(--neutral-0) 14%, transparent);
+  /* ── border ── (base matches light's 8%, see the note at the top) */
+  --border-base: color-mix(in srgb, var(--neutral-0) 8%, transparent);
   --border-frame: color-mix(in srgb, var(--neutral-0) 14%, transparent);
   --border-strong: color-mix(in srgb, var(--neutral-0) 20%, transparent);
   --border-transparent: color-mix(in srgb, var(--neutral-0) 0%, transparent);
@@ -1024,13 +1029,13 @@
   --shadow-card-base: color-mix(in srgb, var(--neutral-0) 10%, transparent);
   --shadow-card-top: color-mix(in srgb, var(--neutral-0) 4%, transparent);
   --shadow-card-bottom: color-mix(in srgb, var(--neutral-0) 0%, transparent);
-  --shadow-card-blur: #020203;
+  --shadow-card-blur: #020202;
 
   /* ── shadow.frame ── */
   --shadow-frame-base: color-mix(in srgb, var(--neutral-0) 10%, transparent);
   --shadow-frame-top: color-mix(in srgb, var(--neutral-0) 5%, transparent);
   --shadow-frame-bottom: color-mix(in srgb, var(--neutral-0) 0%, transparent);
-  --shadow-frame-blur: #020203;
+  --shadow-frame-blur: #020202;
 
   /* ── elevation (full box-shadow, semantic) ── */
   --elevation-card:
@@ -1287,7 +1292,7 @@
     var(--neutral-0) 0%,
     transparent
   );
-  --nav-item-shadow-blur: color-mix(in srgb, #020203 45%, transparent);
+  --nav-item-shadow-blur: color-mix(in srgb, #020202 45%, transparent);
   --nav-item-shadow-spread: color-mix(
     in srgb,
     var(--neutral-0) 10%,
