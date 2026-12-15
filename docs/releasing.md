@@ -10,22 +10,27 @@ Until `0.1.0-alpha.1` the packages were published under the `alpha` tag while `m
 pnpm release:check
 ```
 
-This builds, typechecks and tests everything, packs the four packages into `dist-release/`, inspects each tarball, installs them into a clean temporary project and runs `moorp init` and `moorp dev` against it, once next to Vite 6 and once next to the newest Vite, with no peer-dependency overrides (a fresh `npm install vite` must be able to sit next to `moorp`). Inspected for each tarball: the version, the MIT license field and file, `private` absent, `publishConfig` (public, latest tag), no leftover `workspace:` ranges, the entry file, only `dist`, `LICENSE`, `README.md` and `package.json` inside, and (for `moorp`) an executable bin. It ends by printing the publish commands.
+This builds, typechecks and tests everything, packs the four packages into `dist-release/`, inspects each tarball, installs them into a clean temporary project and runs `moorp init` and `moorp dev` against it, once next to Vite 6 and once next to the newest Vite, with no peer-dependency overrides (a fresh `npm install vite` must be able to sit next to `moorp`). Inspected for each tarball: the version, the MIT license field and file, `private` absent, `publishConfig` (public, latest tag), no leftover `workspace:` ranges, the entry file, only `dist`, `LICENSE`, `README.md` and `package.json` inside, and (for `moorp`) an executable bin.
 
 CI (GitHub Actions) runs build, typecheck and tests on every push; it does not run the release check.
 
 ## Publishing
 
-You need to be logged in (`npm login`) with 2FA on the account, and to be an owner of the `@moorp` organization. Publish the tarballs the check produced (not `npm publish` from a package folder: only `pnpm pack` rewrites `workspace:*` to real versions). Run these from the repository root. The path must start with `./`, otherwise npm reads `dist-release/...` as a GitHub `owner/repo` and fails with "Repository not found". Pass `--tag` explicitly: for a tarball npm ignores `publishConfig.tag`. (It would default to `latest` anyway, but a release under another tag, a beta say, needs it.)
+You need 2FA on the npm account and to be an owner of the `@moorp` organization. From the repository root:
 
 ```bash
-npm publish ./dist-release/moorp-core-0.5.0.tgz --tag latest
-npm publish ./dist-release/moorp-vue-0.5.0.tgz --tag latest
-npm publish ./dist-release/moorp-shell-0.5.0.tgz --tag latest
-npm publish ./dist-release/moorp-0.5.0.tgz --tag latest
+pnpm release:publish
 ```
 
-Order matters: `@moorp/vue` and `@moorp/shell` depend on `@moorp/core`, and `moorp` depends on `@moorp/core` and `@moorp/shell`, all pinned to the exact version. Each command asks you to confirm in the browser.
+It publishes the tarballs the check left in `dist-release/`, in order: `@moorp/core`, `@moorp/vue`, `@moorp/shell`, `moorp`. Order matters: `@moorp/vue` and `@moorp/shell` depend on `@moorp/core`, and `moorp` depends on `@moorp/core` and `@moorp/shell`, all pinned to the exact version.
+
+- It lists each package as published or to publish, and skips the published ones. `pnpm release:publish --dry-run` shows that list and stops.
+- If you are not logged in, it runs `npm login` first. (An expired login otherwise makes `npm publish` fail with a misleading 404.)
+- Each package asks you to approve in the browser: press Enter at "Press ENTER to open in the browser", approve straight away, and the script moves on to the next.
+- If one fails, it stops and says why: the approval timed out, or npm did not accept the login. Run it again and it carries on from that package.
+- It counts a package as published when the registry has the version, or when an earlier run published it (kept in `dist-release/published.json`, because the registry can take minutes to show a new version). A package npm refuses as already published is skipped.
+
+By hand, the equivalent for one package is `npm publish ./dist-release/moorp-core-0.5.0.tgz --tag latest`. Publish the tarballs, not from a package folder: only `pnpm pack` rewrites `workspace:*` to real versions. The path must start with `./`, otherwise npm reads `dist-release/...` as a GitHub `owner/repo` and fails with "Repository not found". `--tag` is needed because npm ignores `publishConfig.tag` for a tarball; the script reads the tag from `moorp`'s `publishConfig`.
 
 ## After publishing
 
@@ -41,12 +46,14 @@ npm can take a few minutes to make a new version available. A version cannot be 
 
 ## Next version
 
-Bump `version` in all four `package.json` files to the same value (`0.2.1` for fixes, `0.3.0` when something changes), run `pnpm install` (the lockfile follows), add an entry under History, run `pnpm release:check`, commit, and publish again. To try a version out first without moving `latest`, publish it as a prerelease (`0.3.0-beta.0`) with `--tag beta` and `publishConfig.tag` set to match.
+Bump `version` in all four `package.json` files to the same value (`0.2.1` for fixes, `0.3.0` when something changes), run `pnpm install` (the lockfile follows), add an entry under History, run `pnpm release:check`, commit, and run `pnpm release:publish`. To try a version out first without moving `latest`, publish it as a prerelease (`0.3.0-beta.0`) with `--tag beta` and `publishConfig.tag` set to match.
 
 ## Troubleshooting
 
 - `Repository not found` from `git ls-remote ssh://git@github.com/dist-release/...`: the path did not start with `./`, so npm read it as a GitHub `owner/repo`.
-- `E404 ... /-/v1/done?authId=...` right after "Press ENTER to open in the browser": the browser approval was not completed in time (or another command was started meanwhile), and nothing was published. Run the same command again, press Enter, approve straight away, and wait for the `+ name@version` line before the next one. `npm login` first if it keeps failing.
+- `E404 ... /-/v1/done?authId=...` right after "Press ENTER to open in the browser": the browser approval was not completed in time (or another command was started meanwhile), and nothing was published for that package. Run `pnpm release:publish` again, press Enter and approve straight away.
+- `E404 ... PUT https://registry.npmjs.org/@moorp%2fcore`, saying the package "could not be found or you do not have permission": npm did not accept the login (for `0.5.0` the session had expired; `npm whoami` said 401). `pnpm release:publish` checks the login first; by hand, run `npm login`.
+- `You cannot publish over the previously published versions`: that package is already out. `pnpm release:publish` skips it.
 - A new version can return 404 from `npm view` for a few minutes after `+ name@version`; wait and retry. For `alpha.1` the packages became visible about 5 to 15 minutes after publishing, and not at the same time: `@moorp/shell` (the largest) came last. `moorp` pins the shell, so install from the registry only once all four show the new version (`npm view <name> dist-tags`, or the raw `https://registry.npmjs.org/<name>` data to bypass npm's cache).
 - Every package also lists a `0.0.0-stage` version that was not published by us; it appeared at the first publish of each package and can be ignored.
 - Before `0.2.0`: npm set `latest` on each package's first publish even with `--tag alpha`, so the three `@moorp/*` packages had `latest` at `0.1.0-alpha.0`, while `moorp@latest` was `0.0.0`. Publishing `0.2.0` under `latest` moves all four; the `alpha` tag stays at `0.1.0-alpha.1`.

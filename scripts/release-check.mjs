@@ -1,22 +1,16 @@
 #!/usr/bin/env node
 // Everything that can be checked before publishing, without publishing:
 // build + tests, pack the four packages, inspect the tarballs, then install them into a clean
-// project and run `moorp init` and `moorp dev`. Prints the publish commands at the end.
+// project and run `moorp init` and `moorp dev`. Publish with `pnpm release:publish` afterwards.
 import { spawn, spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { packages, tarballName } from './release-packages.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const out = path.join(root, 'dist-release')
-// Publish order: a package must exist on npm before something that depends on it.
-const packages = [
-  { dir: 'core', name: '@moorp/core', entry: 'dist/index.js' },
-  { dir: 'vue', name: '@moorp/vue', entry: 'dist/index.js' },
-  { dir: 'shell', name: '@moorp/shell', entry: 'dist/index.html' },
-  { dir: 'moorp', name: 'moorp', entry: 'dist/cli.js', bin: 'dist/cli.js' },
-]
 
 const failures = []
 const ok = (msg) => console.log(`  ok    ${msg}`)
@@ -48,8 +42,8 @@ for (const p of packages) {
 }
 const tarballs = Object.fromEntries(
   packages.map((p) => {
-    const file = readdirSync(out).find((f) => f.endsWith(`-${expected}.tgz`) && f.startsWith(p.name.replace('@', '').replace('/', '-') + '-'))
-    return [p.name, file && path.join(out, file)]
+    const file = tarballName(p.name, expected)
+    return [p.name, readdirSync(out).includes(file) ? path.join(out, file) : undefined]
   }),
 )
 
@@ -142,6 +136,4 @@ if (failures.length) {
   process.exit(1)
 }
 console.log(`All checks passed for ${expected}. Tarballs are in dist-release/.\n`)
-console.log(`Publish from ${root}, in this order (each asks for your 2FA):`)
-// `./` so npm reads a file path, not a GitHub owner/repo; --tag because publishConfig.tag is ignored for tarballs.
-for (const p of packages) console.log(`  npm publish ./${path.relative(root, tarballs[p.name])} --tag latest`)
+console.log('Publish them with:  pnpm release:publish')
