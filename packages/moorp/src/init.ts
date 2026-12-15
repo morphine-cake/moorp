@@ -1,7 +1,7 @@
-import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { createEmptyCanvas, nextFrameId } from '@moorp/core'
-import { AGENT_POINTER, PROTOTYPING_MD } from './prototyping-guide.ts'
+import { syncGuides } from './guides.ts'
 
 export type InitResult = {
   framework: 'vue'
@@ -27,7 +27,10 @@ export function setup(app: App, context: { frameId: string; scenario?: string; p
 }
 `
 
-/** Creates `.visual-canvas/` (preview setup and a sample canvas) in a Vue + Vite project. Existing files are kept unless `force`. */
+/**
+ * Creates `.visual-canvas/` in a Vue + Vite project: the preview setup, a sample canvas, and the guides (MOORP.md,
+ * PROTOTYPING.md) that AGENTS.md / CLAUDE.md point to. Existing files are kept unless `force`.
+ */
 export function runInit(root: string, { force = false }: { force?: boolean } = {}): InitResult {
   const pkgFile = path.join(root, 'package.json')
   if (!existsSync(pkgFile)) throw new Error(`No package.json found in ${root}. Run this in your project's root folder.`)
@@ -50,18 +53,11 @@ export function runInit(root: string, { force = false }: { force?: boolean } = {
   const canvas = createEmptyCanvas()
   canvas.frames.push({ id: nextFrameId(canvas), name: 'Component', type: 'design', source: null, x: 0, y: 0, width: 'hug', height: 'hug' })
   write('.visual-canvas/canvases/Welcome.canvas.json', JSON.stringify(canvas, null, 2) + '\n')
-  write('.visual-canvas/PROTOTYPING.md', PROTOTYPING_MD)
 
-  // Point Claude Code (CLAUDE.md) and Codex (AGENTS.md) at the guide, once.
-  const agentFiles = ['AGENTS.md', 'CLAUDE.md'].filter((f) => existsSync(path.join(root, f)))
-  if (!agentFiles.length) agentFiles.push('AGENTS.md')
-  for (const rel of agentFiles) {
-    const file = path.join(root, rel)
-    if (existsSync(file) && readFileSync(file, 'utf8').includes('<!-- moorp -->')) continue
-    const isNew = !existsSync(file)
-    appendFileSync(file, isNew ? AGENT_POINTER.trimStart() : AGENT_POINTER)
-    result.created.push(isNew ? rel : `${rel} (Moorp section)`)
-  }
+  // The guides, and a section pointing Claude Code (CLAUDE.md) and Codex (AGENTS.md) at them.
+  const guides = syncGuides(root, { addPointer: true, force })
+  result.created.push(...guides.created, ...guides.updated)
+  result.skipped.push(...guides.skipped)
 
   if (!deps['@moorp/vue']) result.notes.push('Install the Vue adapter: `npm i -D @moorp/vue` (or pnpm/yarn add -D).')
   if (!deps['vue-router']) result.notes.push('Prototypes run on vue-router: `npm i vue-router` to use the Prototype tab.')

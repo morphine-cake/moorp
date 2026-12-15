@@ -7,6 +7,7 @@ import Separator from '@/components/ui/Separator.vue'
 import Tooltip from '@/components/ui/Tooltip.vue'
 import FrameBox from './FrameBox.vue'
 import FramePicker from './FramePicker.vue'
+import { startScheduler } from '../previews'
 
 const MIN_ZOOM = 0.02
 /** Frame titles keep their size down to this zoom, then shrink with the frames (so they do not overlap)... */
@@ -129,13 +130,17 @@ function onFramePan(dx: number, dy: number, mode: number) {
 }
 
 let observer: ResizeObserver | undefined
+let stopScheduler: (() => void) | undefined
 onMounted(() => {
+  // Which frames run their preview: the ones on screen, nearest first (see frame-loading.ts).
+  stopScheduler = startScheduler()
   observer = new ResizeObserver(([entry]) => {
     if (entry) state.viewport = { w: entry.contentRect.width, h: entry.contentRect.height }
   })
   observer.observe(host.value!)
 })
 onUnmounted(() => {
+  stopScheduler?.()
   observer?.disconnect()
   cancelAnimationFrame(raf)
   clearTimeout(idle)

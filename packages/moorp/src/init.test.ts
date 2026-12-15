@@ -15,7 +15,7 @@ const project = (deps: Record<string, string>) => {
 test('creates preview setup and a valid sample canvas', () => {
   const dir = project({ vue: '^3', vite: '^6', '@vitejs/plugin-vue': '^5', '@moorp/vue': '*', 'vue-router': '^4' })
   const r = runInit(dir)
-  assert.deepEqual(r.created.sort(), ['.visual-canvas/PROTOTYPING.md', '.visual-canvas/canvases/Welcome.canvas.json', '.visual-canvas/preview.ts', 'AGENTS.md'])
+  assert.deepEqual(r.created.sort(), ['.visual-canvas/MOORP.md', '.visual-canvas/PROTOTYPING.md', '.visual-canvas/canvases/Welcome.canvas.json', '.visual-canvas/preview.ts', 'AGENTS.md'])
   assert.deepEqual(validateCanvas(JSON.parse(readFileSync(path.join(dir, '.visual-canvas/canvases/Welcome.canvas.json'), 'utf8'))), [])
   assert.deepEqual(r.notes, [])
 })
@@ -26,10 +26,10 @@ test('keeps existing files unless forced, and suggests missing packages', () => 
   writeFileSync(path.join(dir, '.visual-canvas/preview.ts'), '// mine')
   const again = runInit(dir)
   assert.equal(again.created.length, 0)
-  assert.equal(again.skipped.length, 3)
+  assert.equal(again.skipped.length, 2) // preview.ts and the sample canvas; the guides are Moorp's and up to date
   assert.equal(readFileSync(path.join(dir, '.visual-canvas/preview.ts'), 'utf8'), '// mine')
   assert.equal(again.notes.length, 4)
-  assert.equal(runInit(dir, { force: true }).created.length, 3)
+  assert.equal(runInit(dir, { force: true }).created.length, 2) // the guides did not change
 })
 
 test('adds the prototyping pointer to existing CLAUDE.md once', () => {

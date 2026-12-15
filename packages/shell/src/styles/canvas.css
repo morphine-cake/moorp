@@ -73,8 +73,31 @@
    resize handles sit just outside its edges and would be clipped. */
 .body iframe,
 .body .overlay,
-.body .shield {
+.body .shield,
+.body .snapshot {
   border-radius: calc(4px / var(--s));
+}
+
+/* A frame that does not run (zoomed out, off screen, still loading): its last picture, top left and unscaled, as the
+   frame showed it. A press on it (or on the placeholder) selects the frame. */
+.body .snapshot {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  box-shadow: 0 0 0 calc(1px / var(--s)) var(--border-base);
+}
+.body .snapshot.fading {
+  opacity: 0;
+  transition: opacity 150ms ease-out;
+  pointer-events: none;
+}
+.body .snapshot img {
+  display: block;
+  max-width: none;
+  user-select: none;
+}
+.body .cover {
+  pointer-events: auto;
 }
 
 /* A hairline just outside every preview (1px on screen at any zoom), so a frame's edge shows even when its

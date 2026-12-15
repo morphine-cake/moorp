@@ -15,6 +15,8 @@ import { openInEditor } from './open-source.ts'
 import { serveStatic } from './static.ts'
 import { listSources } from './sources.ts'
 import { createPropReader } from './props.ts'
+import { previewDeps, previewFiles } from './warmup.ts'
+import { syncGuides } from './guides.ts'
 
 /** The name notes are signed with: the project's `git config user.name`, else the OS user. Read once per server. */
 function authorName(root: string): string {
@@ -34,6 +36,11 @@ function authorName(root: string): string {
 export type MoorpOptions = {
   /** Framework adapter package that provides `startPreview`. */
   adapter?: string
+  /**
+   * Keep frame snapshots in the browser (IndexedDB) between visits, so a canvas opens with its frames drawn. On by
+   * default. `false` keeps them only while the page is open, and deletes what was kept before.
+   */
+  snapshotCache?: boolean
 }
 
 const PREVIEW_ID = 'virtual:moorp-preview'
@@ -82,6 +89,21 @@ export function moorp(options: MoorpOptions = {}): Plugin {
   return {
     name: 'moorp',
     apply: 'serve',
+    // Make the first frames fast and avoid reloads: see warmup.ts.
+    config(user) {
+      const r = path.resolve(user.root ?? process.cwd())
+      const files = previewFiles(r)
+      // Vite scans `**/*.html` (or the build inputs) by default; setting entries replaces that, so keep it.
+      const input = user.build?.rollupOptions?.input
+      const defaults = typeof input === 'string' ? [input] : Array.isArray(input) ? input : input ? Object.values(input) : ['**/*.html']
+      return {
+        optimizeDeps: {
+          include: previewDeps(r, adapter),
+          ...(user.optimizeDeps?.entries === undefined ? { entries: [...defaults, ...files] } : {}),
+        },
+        server: { warmup: { clientFiles: files } },
+      }
+    },
     configResolved(config) {
       root = config.root
     },
@@ -99,6 +121,7 @@ startPreview({
   root: document.getElementById('root'),
   setup,
   ${router ? "loadRouter: () => import('vue-router')," : ''}
+  onHotUpdate: (callback) => import.meta.hot?.on('vite:afterUpdate', callback),
   async load(file, exportName = 'default') {
     // Dev-server URL import: no glob, so adding a component file does not invalidate this module.
     const mod = await import(/* @vite-ignore */ '/' + file)
@@ -110,6 +133,16 @@ startPreview({
 `
     },
     configureServer(server) {
+      // The guides in .visual-canvas/ follow this Moorp version (a project set up with an older one gets the new ones).
+      if (existsSync(path.join(root, '.visual-canvas'))) {
+        try {
+          const g = syncGuides(root)
+          for (const f of g.created) server.config.logger.info(`  moorp: added ${f}`)
+          for (const f of g.updated) server.config.logger.info(`  moorp: updated ${f}`)
+        } catch {
+          /* read-only project: the guides stay as they are */
+        }
+      }
       const store = createCanvasStore(root)
       const data = createDataStore(root)
       const prototypes = createPrototypeStore(root)
@@ -137,10 +170,23 @@ startPreview({
         clearTimeout(codeTimer)
         codeTimer = setTimeout(() => emit({ type: 'code', path: '' }), 300)
       }
+      // Any project file (not Moorp's own files): pictures of frames that do not run may be out of date.
+      let sourceTimer: ReturnType<typeof setTimeout> | undefined
+      const sourceChanged = (file: string) => {
+        const rel = path.relative(root, file)
+        if (rel.startsWith('..') || path.isAbsolute(rel) || /^(\.visual-canvas|node_modules|\.git)([\\/]|$)/.test(rel) || file === shellIndex) return
+        clearTimeout(sourceTimer)
+        sourceTimer = setTimeout(() => emit({ type: 'source', path: '' }), 300)
+      }
+      server.watcher.on('change', sourceChanged).on('add', sourceChanged).on('unlink', sourceChanged)
       server.watcher
         .on('change', (f) => propReader.changed(f) && codeChanged())
         .on('add', () => propReader.reload())
         .on('unlink', () => propReader.reload())
+      // The preview entry itself is a virtual module: warm it (and what it imports) once the server listens.
+      server.httpServer?.once('listening', () => {
+        void server.warmupRequest?.(PREVIEW_ID).catch(() => {}) // resolved by `resolveId` above, like an import
+      })
       const heartbeat = setInterval(() => sse.forEach((c) => c.write(': keep-alive\n\n')), 25_000)
       heartbeat.unref()
       server.httpServer?.on('close', () => clearInterval(heartbeat))
@@ -167,7 +213,12 @@ startPreview({
       async function api(route: string, url: URL, req: import('node:http').IncomingMessage, res: ServerResponse) {
         const method = req.method ?? 'GET'
         const p = url.searchParams.get('path')
-        if (route === '/api/info' && method === 'GET') return send(res, 200, { root: path.basename(root), adapter, hasPreviewSetup: !!previewSetup(), user: (user ??= authorName(root)) })
+        if (route === '/api/info' && method === 'GET') return send(res, 200, { root: path.basename(root), adapter, hasPreviewSetup: !!previewSetup(), user: (user ??= authorName(root)), snapshotCache: options.snapshotCache !== false })
+        // The shell checks that `lane-N.localhost` reaches this server before it loads frames from there.
+        if (route === '/api/lane' && method === 'GET') {
+          res.setHeader('Access-Control-Allow-Origin', '*')
+          return send(res, 200, { lane: true })
+        }
         if (route === '/api/canvases' && method === 'GET') return send(res, 200, { canvases: store.list() })
         if (route === '/api/sources' && method === 'GET') return send(res, 200, { sources: listSources(root) })
         if (route === '/api/props' && method === 'GET') return send(res, 200, await propReader.read(url.searchParams.get('file') ?? '', url.searchParams.get('export') ?? undefined))

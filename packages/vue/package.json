@@ -16,7 +16,8 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
-    "@moorp/core": "workspace:*"
+    "@moorp/core": "workspace:*",
+    "modern-screenshot": "^4.7.0"
   },
   "peerDependencies": {
     "vue": "^3.4.0"
