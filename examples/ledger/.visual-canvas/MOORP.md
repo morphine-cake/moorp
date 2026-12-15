@@ -83,6 +83,13 @@ file in its properties, or ask an assistant to write the component and set `sour
 If a canvas file is not valid, the canvas says what is wrong and keeps showing the last valid version until the file
 is fixed.
 
+### Colours
+
+The Background picker offers the project's own colour variables: CSS custom properties with a colour value, found in
+the project's `.css` and `.scss` files (`--surface`, `--brand-500`, …). Picking one saves `var(--name)`, so the frame
+uses the same colour as the app, and follows dark mode when the variable is set again under `.dark`. A hex colour or
+the eyedropper works too.
+
 ### Props
 
 The properties panel shows a control for each prop of a component frame, read from the component's
@@ -138,13 +145,22 @@ import customers from '../../.visual-canvas/data/customers.json' // path from th
 
 ## Prototypes
 
-A prototype turns the screens into a clickable app in the Prototype tab, with device sizes and a link to open it in
-its own tab. It is one file, `.visual-canvas/prototypes/<Name>.json`: routes, the screen each one shows, an optional
-layout around them, and the route it starts on. Moorp builds the router from that file, so the app's own router and
-`main.ts` stay as they are. Prototypes need `vue-router` in the project.
+A prototype turns the screens into a clickable app. It is one file, `.visual-canvas/prototypes/<Name>.json`: routes,
+the screen each one shows, an optional layout around them, and the route it starts on. Moorp builds the router from
+that file, so the app's own router and `main.ts` stay as they are. Prototypes need `vue-router` in the project.
 
 The usual way is to ask an assistant to *"make a prototype from the Screens canvas"*; it follows `PROTOTYPING.md`.
-You can also add screens and routes by hand in the Prototype tab.
+You can also make one by hand: + in the Prototype tab's sidebar adds a prototype, and its panel adds screens (a route
+path and a `.vue` file), the layout and the start route, and lists problems with the file.
+
+The Prototype tab runs the app like a small browser:
+
+- **Address bar** with back, forward and reload. Type a route (`/invoices/INV-1042`) and press Enter to go there.
+- **Size:** fill the window, or Desktop 1440×900, Tablet 768×1024, Mobile 375×812. A size larger than the window is
+  scaled down to fit.
+- **Open in a new tab** runs the prototype on its own, to share the screen or try it at full size.
+- Rows added, changed or deleted while clicking through (`useTable`) stay until the page reloads; the JSON files do
+  not change.
 
 ## Notes
 
