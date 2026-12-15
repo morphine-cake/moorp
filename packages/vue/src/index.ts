@@ -39,10 +39,12 @@ export type PreviewOptions = {
   root: HTMLElement
   /** Loads `vue-router` from the project, for prototypes. Absent when the project does not have it. */
   loadRouter?: () => Promise<RouterModule>
+  /** Calls back after each hot update the dev server applies (the frame takes a new snapshot). */
+  onHotUpdate?: (callback: () => void) => void
 }
 
 /** Boots a preview iframe: waits for `init`, mounts the component, reports size and errors to the shell. */
-export function startPreview({ load, setup, root, loadRouter }: PreviewOptions): () => void {
+export function startPreview({ load, setup, root, loadRouter, onHotUpdate }: PreviewOptions): () => void {
   let app: App | null = null
   let frameId = ''
   // Running on its own, like a real website: `?prototype=<name>` runs a prototype (in the Prototype tab, a page frame
@@ -155,6 +157,90 @@ export function startPreview({ load, setup, root, loadRouter }: PreviewOptions):
   const context = (): PreviewContext => ({ frameId, scenario, props: { ...props }, frameType, standalone, theme, ...(prototypeName ? { prototype: prototypeName } : {}) })
   const fail = (err: unknown) => post({ type: 'error', message: err instanceof Error ? err.message : String(err) } as never)
 
+  // ---- snapshots: a picture the canvas shows while this frame does not run ----------------------
+
+  /** Set by the canvas when it wants snapshots; each one is labelled with the key it was taken for. */
+  let snapshotKey: string | undefined
+  let snapshotTimer: ReturnType<typeof setTimeout> | undefined
+  let snapping = false
+  let snapAgain = false
+  function scheduleSnapshot(delay = 700) {
+    if (!snapshotKey || !embedded) return
+    clearTimeout(snapshotTimer)
+    snapshotTimer = setTimeout(() => void takeSnapshot(), delay)
+  }
+  async function takeSnapshot() {
+    if (snapping) return void (snapAgain = true)
+    snapping = true
+    const key = snapshotKey!
+    const width = window.innerWidth
+    const height = window.innerHeight
+    try {
+      await document.fonts?.ready
+      const { domToBlob } = await import('modern-screenshot')
+      // The part of the page in view, scrolled as it is.
+      const { scrollX, scrollY } = window
+      const image = await domToBlob(document.documentElement, {
+        width,
+        height,
+        // Shown zoomed out or while zooming: about 960 device pixels wide is plenty, and keeps it quick.
+        scale: Math.min(1, SNAPSHOT_WIDTH / Math.max(1, width)),
+        type: 'image/webp',
+        quality: 0.8,
+        ...(scrollX || scrollY ? { style: { transform: `translate(${-scrollX}px, ${-scrollY}px)` } } : {}),
+        // Not what is below or right of the view: a long page or list would otherwise be copied whole. (What is
+        // above or left stays: leaving it out would move up what is in view.)
+        filter: (node) => !(node instanceof Element) || !pastView(node, width, height),
+      })
+      post({ type: 'snapshot', key, image, width, height } as never)
+    } catch (err) {
+      post({ type: 'snapshot', key, width, height, error: err instanceof Error ? err.message : String(err) } as never)
+    } finally {
+      snapping = false
+      if (snapAgain) {
+        snapAgain = false
+        scheduleSnapshot(100)
+      }
+    }
+  }
+  // Content that arrives just after mounting (data, lazy parts) is in the picture: changes in the first seconds
+  // take it again. Later changes come from hot updates and the canvas; a clock ticking forever does not.
+  // The same quiet tells the canvas the frame has settled (`settled`): it then swaps its snapshot for the live frame.
+  let quiet: ReturnType<typeof setTimeout> | undefined
+  let settledSent = false
+  const sendSettled = () => {
+    if (settledSent) return
+    settledSent = true
+    clearTimeout(quiet)
+    // After the next paint, so what the canvas uncovers is drawn.
+    requestAnimationFrame(() => requestAnimationFrame(() => post({ type: 'settled' } as never)))
+  }
+  const settle = new MutationObserver(() => {
+    scheduleSnapshot(800)
+    if (!settledSent) {
+      clearTimeout(quiet)
+      quiet = setTimeout(sendSettled, 250)
+    }
+  })
+  let settleUntil: ReturnType<typeof setTimeout> | undefined
+  function watchSettle() {
+    settle.disconnect()
+    clearTimeout(settleUntil)
+    clearTimeout(quiet)
+    settledSent = false
+    settle.observe(root, { subtree: true, childList: true, characterData: true, attributes: true })
+    settleUntil = setTimeout(() => settle.disconnect(), 5000)
+    // Quiet for 250 ms once fonts are in, and at most 2 s in all.
+    void (document.fonts?.ready ?? Promise.resolve()).then(() => {
+      if (!settledSent) quiet = setTimeout(sendSettled, 250)
+    })
+    setTimeout(sendSettled, 2000)
+  }
+  onHotUpdate?.(() => scheduleSnapshot())
+  window.addEventListener('resize', () => scheduleSnapshot(500))
+  // Someone used the frame (opened a menu, typed, scrolled): the picture shows it as it is now.
+  for (const type of ['pointerup', 'keyup', 'scroll'] as const) window.addEventListener(type, () => scheduleSnapshot(1000), { capture: true, passive: true })
+
   async function mount(file: string, exportName?: string) {
     app?.unmount()
     try {
@@ -165,6 +251,8 @@ export function startPreview({ load, setup, root, loadRouter }: PreviewOptions):
       app.mount(root)
       observer.observe(root, { box: 'border-box' })
       post({ type: 'ready' } as never)
+      watchSettle()
+      scheduleSnapshot()
     } catch (err) {
       fail(err)
     }
@@ -287,6 +375,7 @@ export function startPreview({ load, setup, root, loadRouter }: PreviewOptions):
       // A page frame lays out like a web page: full width, and the document scrolls.
       page = !!msg.page
       scenario = msg.scenario
+      snapshotKey = msg.snapshotKey
       applyPresentation(msg.presentation)
       setProps(msg.props)
       void mount(msg.source.file, msg.source.export)
@@ -297,6 +386,10 @@ export function startPreview({ load, setup, root, loadRouter }: PreviewOptions):
     } else if (msg.type === 'update') {
       applyPresentation(msg.presentation)
       setProps(msg.props)
+      if (msg.snapshotKey) snapshotKey = msg.snapshotKey
+      scheduleSnapshot()
+    } else if (msg.type === 'take-snapshot') {
+      scheduleSnapshot(200)
     } else if (msg.type === 'dispose') {
       app?.unmount()
       app = null
@@ -373,6 +466,15 @@ export function startPreview({ load, setup, root, loadRouter }: PreviewOptions):
     observer.disconnect()
     app?.unmount()
   }
+}
+
+const SNAPSHOT_WIDTH = 960
+
+/** Whether an element starts below or right of the viewport. Elements with no box (head, display: contents) do not. */
+function pastView(el: Element, width: number, height: number): boolean {
+  const r = el.getBoundingClientRect()
+  if (!r.width && !r.height) return false
+  return r.top > height || r.left > width
 }
 
 /** Whether something under `start` can scroll by (dx, dy): an overflow auto/scroll element, or the page, with room left. */

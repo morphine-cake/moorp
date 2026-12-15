@@ -4,6 +4,7 @@ import { api, subscribe, type FileEvents, type Info, type OutlineFrame } from '.
 import type { Action } from './shortcuts.ts'
 import { createUndoStack } from './undo.ts'
 import { frameNameFor, pageNameFor } from './frame-names.ts'
+import { keepOnly, moveCanvas, useCache } from './preview-cache.ts'
 
 export { frameNameFor }
 
@@ -181,7 +182,10 @@ export async function openCanvas(path: string | null) {
 }
 
 export async function refreshList() {
+  const before = state.canvases.join('\n')
   state.canvases = await api.list()
+  // A canvas is gone (deleted here or on disk): so are the snapshots kept for it.
+  if (state.canvases.join('\n') !== before) void keepOnly(new Set(state.canvases))
 }
 
 export async function refreshOutline() {
@@ -249,6 +253,7 @@ export async function selectFrameFromList(path: string, id: string) {
 export async function init(on: FileEvents = {}) {
   try {
     state.info = await api.info()
+    useCache(state.info.snapshotCache !== false)
     await Promise.all([refreshList(), refreshOutline()])
     // `#prototype?…` and `#data?…` belong to the other workspaces (workspace.ts); they open the first canvas here.
     const fromHash = decodeURIComponent(location.hash.replace(/^#\/?/, ''))
@@ -292,6 +297,7 @@ export async function renameCanvas(from: string, to: string) {
   if (!isValidCanvasPath(to)) return fail('Invalid canvas name.')
   try {
     await api.rename(from, to)
+    await moveCanvas(from, to)
     if (expanded.delete(from)) (expanded.add(to), saveExpanded())
     await Promise.all([refreshList(), refreshOutline()])
     if (state.current === from) {

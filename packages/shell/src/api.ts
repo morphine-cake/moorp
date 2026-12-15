@@ -16,8 +16,11 @@ const json = (method: string, body?: unknown): RequestInit => ({
 })
 const q = (path: string) => `?path=${encodeURIComponent(path)}`
 
-/** `user`: the name notes are signed with (git user.name, else the OS user; empty if neither is known). */
-export type Info = { root: string; adapter: string; hasPreviewSetup: boolean; user?: string }
+/**
+ * `user`: the name notes are signed with (git user.name, else the OS user; empty if neither is known).
+ * `snapshotCache`: whether frame snapshots are kept in the browser between visits (see preview-cache.ts).
+ */
+export type Info = { root: string; adapter: string; hasPreviewSetup: boolean; user?: string; snapshotCache?: boolean }
 export type OutlineFrame = { id: string; name: string; type: FrameType }
 export type TableInfo = { name: string; rows: number }
 export type FrameCheck = { embeddable: boolean; reason: string; checked?: boolean }
@@ -75,6 +78,8 @@ export function subscribe(onCanvas: (path: string) => void, on: FileEvents = {})
       else if (msg.type === 'prototype') on.prototype?.(msg.path)
       // Project code changed: the properties panel reads the frame's props again.
       else if (msg.type === 'code') window.dispatchEvent(new Event('moorp:code'))
+      // Any project file changed: snapshots of frames that do not run may be out of date.
+      else if (msg.type === 'source') window.dispatchEvent(new Event('moorp:source'))
       // The shell itself was rebuilt (working on Moorp): load the new build. The pause lets a pending save finish.
       else if (msg.type === 'shell') setTimeout(() => location.reload(), 500)
     } catch {

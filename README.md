@@ -18,13 +18,17 @@ In your own Vue 3 + Vite project, install it and run:
 
 ```bash
 npm i -D moorp @moorp/vue
-npx moorp init   # creates .visual-canvas/ with a preview setup, a sample canvas and the prototyping guide
+npx moorp init   # creates .visual-canvas/ with a preview setup, a sample canvas and the guides
 npx moorp dev    # starts your Vite dev server with the canvas at /__moorp/
 ```
+
+`.visual-canvas/MOORP.md` explains how Moorp works in your project: the two kinds of frame, dark mode, mock data, prototypes, `preview.ts` and settings. `PROTOTYPING.md` is the step-by-step an AI assistant follows to turn designs into a clickable app, and `moorp init` points `AGENTS.md` / `CLAUDE.md` at both. `moorp dev` adds them to projects set up with an older Moorp and keeps them up to date.
 
 Prototypes also need `vue-router` in your project. Then import your global CSS in `.visual-canvas/preview.ts` (the generated file shows where), and add frames in the canvas or by editing `.visual-canvas/canvases/*.canvas.json`.
 
 A frame's Theme switch shows it light or dark. Moorp follows one convention for dark: `class="dark"` and `color-scheme: dark` on the frame's `<html>`. Write your dark styles under `.dark` (Tailwind's `dark:` in class mode and shadcn already do) and they show in dark frames. Styles under `@media (prefers-color-scheme: dark)` follow the computer's setting instead, in every frame; to switch them per frame, move them under `.dark`, or read `context.theme` in `.visual-canvas/preview.ts` if your app switches themes another way.
+
+Big canvases stay responsive. Only the frames on screen (and a margin around them) run, nearest first; zoomed far out, and off screen, a frame shows a snapshot its preview took, and it runs again when you come back or select it. Snapshots and measured sizes are kept in the browser (IndexedDB), so a reopened canvas shows its frames at once and refreshes them in the background; `moorp dev --no-snapshot-cache` keeps them only while the page is open. Frames load from `lane-0.localhost` to `lane-5.localhost` on the same dev server, so Chrome and Firefox run them in their own processes instead of on the canvas's main thread. If those names do not reach the server (HTTPS, a custom `server.host`), frames load from the canvas's own address as before; `?no-lanes` in the canvas address does the same.
 
 ## Privacy and security
 
@@ -32,7 +36,8 @@ Moorp collects nothing. It has no telemetry or analytics, no account, and no ser
 
 Things to know before using it at work:
 
-- **It is a development server.** `moorp dev` is your Vite dev server with Moorp added, and it has no login. It listens on `localhost` only, unless your Vite config sets `server.host`, which would let anyone on the network edit `.visual-canvas/` files. Requests that change files are refused unless they come from Moorp's own page, so other websites open in your browser cannot use it, and "open in editor" only opens files inside the project. Use Vite 6 or newer, which also refuses requests for unknown host names.
+- **It is a development server.** `moorp dev` is your Vite dev server with Moorp added, and it has no login. It listens on `localhost` only, unless your Vite config sets `server.host`, which would let anyone on the network edit `.visual-canvas/` files. Requests that change files are refused unless they come from Moorp's own page, so other websites open in your browser cannot use it, and "open in editor" only opens files inside the project. Use Vite 6 or newer, which also refuses requests for unknown host names. Frames load from `lane-N.localhost` names, which the browser sends to your own machine without a DNS lookup.
+- **Snapshots stay in your browser.** A snapshot is a picture of what a frame shows. They are kept in the browser's storage for the dev server's address (`localhost:<port>`), deleted with their canvas, and never sent anywhere. If your frames show real customer data, start with `moorp dev --no-snapshot-cache`: snapshots then last only while the page is open, and those kept before are deleted.
 - **Mock data is committed with your code.** `.visual-canvas/data/*.json` is meant to be checked in, so keep made-up data there, not real customer records.
 - **AI tools are a separate choice.** Moorp does not talk to any AI service. When you ask Claude Code, Codex or another assistant to build a prototype, that tool reads your project under its own terms and your company's policy for it.
 - **Older page frames with a URL are checked from your machine.** Page frames draw a .vue file, like component frames. A page frame saved with only a URL still embeds that URL: the dev server requests it once to see whether it allows embedding, and only for URLs on a canvas.
