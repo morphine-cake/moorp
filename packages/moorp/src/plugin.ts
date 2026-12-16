@@ -181,15 +181,15 @@ startPreview({
       server.watcher.on('change', sourceChanged).on('add', sourceChanged).on('unlink', sourceChanged)
       server.watcher
         .on('change', (f) => propReader.changed(f) && codeChanged())
-        .on('add', () => propReader.reload())
-        .on('unlink', () => propReader.reload())
+        .on('add', (f) => propReader.reload(f))
+        .on('unlink', (f) => propReader.reload(f))
       // The preview entry itself is a virtual module: warm it (and what it imports) once the server listens.
       server.httpServer?.once('listening', () => {
         void server.warmupRequest?.(PREVIEW_ID).catch(() => {}) // resolved by `resolveId` above, like an import
       })
       const heartbeat = setInterval(() => sse.forEach((c) => c.write(': keep-alive\n\n')), 25_000)
       heartbeat.unref()
-      server.httpServer?.on('close', () => clearInterval(heartbeat))
+      server.httpServer?.on('close', () => (clearInterval(heartbeat), propReader.close()))
 
       server.middlewares.use('/__moorp', async (req, res, next) => {
         const url = new URL(req.url ?? '/', 'http://x')
