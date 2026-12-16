@@ -243,5 +243,12 @@
     "description": "Design system audit",
     "quantity": 1,
     "price": 2400
+  },
+  {
+    "id": "",
+    "invoice": "",
+    "description": "",
+    "quantity": 0,
+    "price": 0
   }
 ]

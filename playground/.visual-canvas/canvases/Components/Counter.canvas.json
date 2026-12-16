@@ -72,7 +72,7 @@
       "source": {
         "file": "src/components/Counter.vue"
       },
-      "x": 1040,
+      "x": 1063,
       "y": 0,
       "width": "hug",
       "height": "hug",
@@ -110,8 +110,8 @@
       "type": "page",
       "url": "/demo.html",
       "source": null,
-      "x": 420,
-      "y": 420,
+      "x": -6,
+      "y": 933,
       "width": 768,
       "height": 360
     },
@@ -121,8 +121,8 @@
       "type": "page",
       "url": "/demo.html",
       "source": null,
-      "x": 1230,
-      "y": 420,
+      "x": -9,
+      "y": 1434,
       "width": 1280,
       "height": 360
     },
