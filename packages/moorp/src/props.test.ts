@@ -32,14 +32,20 @@ test('frame props leave out built-ins and listeners, and keep plain defaults', (
   ])
 })
 
-test('reads props from a component and the types it imports', async () => {
+/** A small project with Vue's types: the copy the example project uses, linked as in a real one. */
+function project(): string {
   const root = mkdtempSync(path.join(tmpdir(), 'moorp-props-'))
   mkdirSync(path.join(root, 'src'))
-  // Vue's types come from the project, as in a real one: link the copy the example project uses.
   mkdirSync(path.join(root, 'node_modules'))
   const vue = path.dirname(createRequire(path.resolve('../../examples/ledger/package.json')).resolve('vue/package.json'))
   symlinkSync(realpathSync(vue), path.join(root, 'node_modules/vue'), 'dir')
   writeFileSync(path.join(root, 'tsconfig.json'), JSON.stringify({ compilerOptions: { strict: true, module: 'esnext', moduleResolution: 'bundler' }, include: ['src'] }))
+  return root
+}
+const names = (r: Awaited<ReturnType<ReturnType<typeof createPropReader>['read']>>) => ('props' in r ? r.props.map((p) => `${p.name}:${p.kind}`) : r.error)
+
+test('reads props from a component and the types it imports', async () => {
+  const root = project()
   writeFileSync(path.join(root, 'src/types.ts'), "export type Tone = 'good' | 'bad'\n")
   writeFileSync(
     path.join(root, 'src/Card.vue'),
@@ -65,4 +71,39 @@ withDefaults(defineProps<{ title: string; tone?: Tone; count?: number; open?: bo
   assert.deepEqual((r.props[1] as { options: unknown }).options, ['good', 'bad'])
   assert.ok('error' in (await reader.read('../outside.vue')))
   assert.ok('error' in (await reader.read('src/types.json')))
+  reader.close()
+})
+
+test('props follow edits to the component and to the types it imports', async () => {
+  const root = project()
+  writeFileSync(path.join(root, 'src/types.ts'), "export type Tone = 'good' | 'bad'\n")
+  const card = (props: string) => `<script setup lang="ts">\nimport type { Tone } from './types'\ndefineProps<{ ${props} }>()\n</script>\n<template><div /></template>\n`
+  writeFileSync(path.join(root, 'src/Card.vue'), card('title: string; tone?: Tone'))
+  const reader = createPropReader(root)
+  assert.deepEqual(names(await reader.read('src/Card.vue')), ['title:text', 'tone:select'])
+
+  writeFileSync(path.join(root, 'src/Card.vue'), card('title: string; tone?: Tone; count?: number'))
+  assert.equal(reader.changed(path.join(root, 'src/Card.vue')), true)
+  assert.deepEqual(names(await reader.read('src/Card.vue')), ['title:text', 'tone:select', 'count:number'])
+
+  writeFileSync(path.join(root, 'src/types.ts'), "export type Tone = 'good' | 'bad' | 'odd'\n")
+  reader.changed(path.join(root, 'src/types.ts'))
+  const r = await reader.read('src/Card.vue')
+  assert.ok('props' in r)
+  assert.deepEqual((r.props[1] as { options: unknown }).options, ['good', 'bad', 'odd'])
+  reader.close()
+})
+
+test('global types from the project\'s declaration files resolve, without loading its other files', async () => {
+  const root = project()
+  // A declared global, as auto-imports.d.ts and components.d.ts declare them.
+  writeFileSync(path.join(root, 'src/globals.d.ts'), "declare global { type Size = 'sm' | 'lg' }\nexport {}\n")
+  writeFileSync(path.join(root, 'src/Chip.vue'), '<script setup lang="ts">\ndefineProps<{ size?: Size }>()\n</script>\n<template><span /></template>\n')
+  // A file nothing imports, which would fail the read if it were loaded with the component.
+  writeFileSync(path.join(root, 'src/a-unrelated.ts'), "declare global { type Size = number }\nexport {}\n")
+  const reader = createPropReader(root)
+  const r = await reader.read('src/Chip.vue')
+  assert.ok('props' in r, JSON.stringify(r))
+  assert.deepEqual(r.props.map((p) => [p.name, p.kind, (p as { options?: unknown }).options]), [['size', 'select', ['sm', 'lg']]])
+  reader.close()
 })
