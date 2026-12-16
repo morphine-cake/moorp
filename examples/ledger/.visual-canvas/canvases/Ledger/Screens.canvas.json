@@ -4,19 +4,42 @@
     {
       "id": "frame-1",
       "name": "Overview",
-      "type": "design",
+      "type": "page",
       "source": {
-        "file": "src/pages/OverviewPage.vue"
+        "file": "src/pages/InvoicesPage.vue"
       },
       "x": 0,
-      "y": 0,
+      "y": -1,
       "width": 1280,
       "height": 940,
       "presentation": {
         "alignment": "start",
         "verticalAlignment": "start",
-        "background": "#f6f6f7"
-      }
+        "background": "var(--bg)"
+      },
+      "annotations": [
+        {
+          "id": "note-1",
+          "x": 779,
+          "y": 255,
+          "text": "hello",
+          "replies": [
+            {
+              "text": "hello to you",
+              "author": "Burak Basci",
+              "at": "2026-12-11T15:24:08.319Z"
+            }
+          ]
+        },
+        {
+          "id": "note-2",
+          "x": 721,
+          "y": 492,
+          "text": "ggjj",
+          "author": "Burak Basci",
+          "at": "2026-12-12T02:24:00.621Z"
+        }
+      ]
     },
     {
       "id": "frame-2",
@@ -25,14 +48,14 @@
       "source": {
         "file": "src/pages/InvoicesPage.vue"
       },
-      "x": 1360,
-      "y": 0,
+      "x": 1358,
+      "y": 2,
       "width": 1280,
-      "height": 860,
+      "height": 912,
       "presentation": {
         "alignment": "start",
         "verticalAlignment": "start",
-        "background": "#f6f6f7"
+        "background": "var(--bg)"
       }
     },
     {
@@ -42,10 +65,10 @@
       "source": {
         "file": "src/pages/InvoicesPage.vue"
       },
-      "x": 2720,
-      "y": 0,
+      "x": 2732,
+      "y": 14,
       "width": 1280,
-      "height": 860,
+      "height": 892,
       "presentation": {
         "alignment": "start",
         "verticalAlignment": "start",
@@ -163,13 +186,49 @@
         "file": "src/pages/SettingsPage.vue"
       },
       "x": 0,
-      "y": 2240,
+      "y": 2241,
       "width": 1280,
       "height": 1000,
       "presentation": {
         "alignment": "start",
         "verticalAlignment": "start",
         "background": "#f6f6f7"
+      }
+    },
+    {
+      "id": "frame-11",
+      "name": "Component",
+      "type": "design",
+      "source": null,
+      "x": 6280,
+      "y": 900,
+      "width": 939,
+      "height": 642
+    },
+    {
+      "id": "frame-12",
+      "name": "Page",
+      "type": "page",
+      "source": null,
+      "x": 7002,
+      "y": -3,
+      "width": 418,
+      "height": 579,
+      "url": "/"
+    },
+    {
+      "id": "frame-13",
+      "name": "Ui button",
+      "type": "design",
+      "source": {
+        "file": "src/components/UiButton.vue"
+      },
+      "x": 7460,
+      "y": -43,
+      "width": 722,
+      "height": 640,
+      "presentation": {
+        "background": "var(--bg)"
       }
     }
   ]

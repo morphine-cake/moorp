@@ -85,10 +85,12 @@
       "width": "hug",
       "height": "hug",
       "props": {
-        "variant": "primary"
+        "variant": "secondary",
+        "size": "md"
       },
       "presentation": {
-        "padding": 16
+        "padding": 16,
+        "background": "var(--bg)"
       }
     },
     {
