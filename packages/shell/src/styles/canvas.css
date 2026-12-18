@@ -8,7 +8,13 @@
 .host {
   position: absolute;
   inset: 0;
+  /* Cut off, and never scrolled. A box with `overflow: hidden` can still be scrolled by the browser: when a component
+     takes the focus as its frame loads (a dialog does), the browser scrolls everything around the frame, across the
+     frame's boundary, to bring the focused field into view. The canvas was then scrolled under the view, and every
+     frame sat somewhere else than the view says. `clip` cannot be scrolled (`hidden` is for a browser without it;
+     see `unscroll` in CanvasView.vue). */
   overflow: hidden;
+  overflow: clip;
   touch-action: none;
   background-color: var(--bg-strong);
 }
@@ -18,13 +24,10 @@
   top: 0;
   transform-origin: 0 0;
 }
+/* While the view moves the world is a layer of its own, which the browser moves and scales without drawing it
+   again. Dropped when the view rests, so what is on screen is drawn sharp at the new zoom. */
 .host.moving .world {
   will-change: transform;
-}
-.host.dragging iframe,
-.host.panning iframe,
-.host.moving iframe {
-  pointer-events: none;
 }
 .host.panning,
 .host.panning * {
@@ -66,38 +69,76 @@
   /* The preview document uses the default colour scheme. If the iframe's differed (the shell sets `dark`),
      the browser would paint an opaque backdrop behind it and design frames would stop being transparent. */
   color-scheme: normal;
+  /* A frame is a picture until it is selected: the canvas takes the pointer (a press selects the frame) and the
+     wheel. The wheel above all: a gesture that starts on a frame's preview goes through that frame's process, waits
+     whenever it is busy, and is lost once the frame has moved from under the pointer. */
+  pointer-events: none;
 }
-/* Selection shows on the title (brand colour), not as an outline around the preview. */
-
-/* Rounded previews: 4px on screen at any zoom. On the iframe (and what covers it) rather than on .body, whose
-   resize handles sit just outside its edges and would be clipped. */
-.body iframe,
-.body .overlay,
-.body .shield,
-.body .snapshot {
-  border-radius: calc(4px / var(--s));
+.frame.selected .body iframe {
+  pointer-events: auto;
+}
+.host.dragging .frame .body iframe,
+.host.panning .frame .body iframe {
+  pointer-events: none;
 }
 
-/* A frame that does not run (zoomed out, off screen, still loading): its last picture, top left and unscaled, as the
-   frame showed it. A press on it (or on the placeholder) selects the frame. */
+/* While the view moves, running previews leave the page: each one runs in a process of its own, and the browser
+   holds every screen frame back until all of them have drawn at their new scale and position. Their pictures stand
+   in. A frame with no picture yet stays, unless it is still loading (then its placeholder shows). */
+.host.moving .frame.pictured .body iframe,
+.host.moving .frame:not(.revealed) .body iframe {
+  visibility: hidden;
+}
+/* The selected one stays in the page, unseen: hiding it would take the keyboard focus from the component. Not drawn,
+   it is no more work than a hidden one. (While it forwards the gesture itself, the camera keeps it faintly drawn and
+   in place: see `forwarded` in camera.ts.) */
+.host.moving .frame.pictured.selected .body iframe {
+  visibility: visible;
+  opacity: 0;
+}
+
+/* The frame's last picture, top left and unscaled, as the frame showed it. It is the frame while the frame does not
+   run (zoomed out, off screen), and it covers a running one while it loads and while the view moves. */
 .body .snapshot {
   position: absolute;
   inset: 0;
   overflow: hidden;
   box-shadow: 0 0 0 calc(1px / var(--s)) var(--border-base);
-}
-.body .snapshot.fading {
-  opacity: 0;
-  transition: opacity 150ms ease-out;
   pointer-events: none;
+}
+/* Over a running frame it is a layer of its own, kept drawn while unseen: covering the frame when the view starts to
+   move is then a change of opacity, with nothing to draw in the first screen frame of the gesture. */
+.frame.live .body .snapshot {
+  will-change: opacity;
+}
+.frame.revealed .body .snapshot {
+  opacity: 0;
+  transition: opacity 120ms ease-out;
+}
+.host.moving .frame .body .snapshot {
+  opacity: 1;
+  transition: none;
 }
 .body .snapshot img {
   display: block;
   max-width: none;
   user-select: none;
 }
-.body .cover {
-  pointer-events: auto;
+/* Images the picture could not hold (other sites' that may be shown but not copied), over it where the frame showed
+   them, each inside the boxes that cut it off there. */
+.body .snapshot .over,
+.body .snapshot .over-clip {
+  position: absolute;
+}
+.body .snapshot .over-clip {
+  overflow: hidden;
+}
+/* The placeholder of a frame that runs but has not drawn yet: only while the view moves (its preview is hidden then). */
+.body .overlay.waiting {
+  display: none;
+}
+.host.moving .body .overlay.waiting {
+  display: grid;
 }
 
 /* A hairline just outside every preview (1px on screen at any zoom), so a frame's edge shows even when its
@@ -166,12 +207,6 @@
 .app.zen .panel {
   visibility: hidden;
   border: 0;
-}
-
-/* Over an unselected page frame: catches the wheel (canvas pans) and the selecting click. */
-.frame .shield {
-  position: absolute;
-  inset: 0;
 }
 
 /* ---- Notes (annotations) ---------------------------------------------------------------------------------------

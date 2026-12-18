@@ -10,7 +10,8 @@ import { createCanvasStore } from './canvas-store.ts'
 import { createDataStore } from './data-store.ts'
 import { createPrototypeStore } from './prototype-store.ts'
 import { checkFrame } from './frame-check.ts'
-import { HttpError, assertSameOrigin, assertSameOriginJson, readJson, send } from './http.ts'
+import { createFrameDeps, type Fetched } from './frame-deps.ts'
+import { HttpError, assertHost, assertSameOrigin, assertSameOriginJson, hostRulesOf, readJson, send } from './http.ts'
 import { openInEditor } from './open-source.ts'
 import { serveStatic } from './static.ts'
 import { listSources } from './sources.ts'
@@ -51,6 +52,9 @@ const PREVIEW_HTML = `<!doctype html>
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Moorp preview</title>
     <style>body { margin: 0 }</style>
+    <!-- Before anything loads: the preview reports what it fetched (frame-deps.ts), and the browser forgets all but
+         the first 250 requests of a page unless told otherwise. -->
+    <script>performance.setResourceTimingBufferSize(20000); window.__moorpFetched = true</script>
   </head>
   <body>
     <div id="root"></div>
@@ -122,7 +126,11 @@ startPreview({
   setup,
   ${router ? "loadRouter: () => import('vue-router')," : ''}
   onHotUpdate: (callback) => import.meta.hot?.on('vite:afterUpdate', callback),
+  onHotUpdateStart: (callback) => import.meta.hot?.on('vite:beforeUpdate', callback),
   async load(file, exportName = 'default') {
+    // Only from this server: '/host/x.js' would make '//host/x.js', another site's code, run here as the project's
+    // own. (The adapter lets nothing but a plain path through; this holds whatever the adapter is.)
+    if (new URL('/' + file, location.href).origin !== location.origin) throw new Error('Not a file of this project: ' + JSON.stringify(file))
     // Dev-server URL import: no glob, so adding a component file does not invalidate this module.
     const mod = await import(/* @vite-ignore */ '/' + file)
     const component = mod[exportName]
@@ -148,6 +156,33 @@ startPreview({
       const prototypes = createPrototypeStore(root)
       const propReader = createPropReader(root)
       const sse = new Set<ServerResponse>()
+      // Which files a frame's picture was taken from (frame-deps.ts).
+      const STYLE = /\.(css|scss|sass|less|styl|stylus|pcss|postcss|sss)$/i
+      const frameDeps = createFrameDeps({
+        root,
+        base: server.config.base,
+        publicDir: server.config.publicDir || null,
+        allow: server.config.server.fs.allow,
+        deny: server.config.server.fs.deny,
+        // What the dev server recorded when it compiled the file's styles. Only style files are followed: a Tailwind
+        // stylesheet also lists every source file it scanned for class names.
+        styleDeps(file) {
+          const found = new Set<string>()
+          const walk = (mod: { importedModules: Set<{ file: string | null; importedModules: Set<any> }> }) => {
+            for (const dep of mod.importedModules) {
+              if (!dep.file || found.has(dep.file) || !STYLE.test(dep.file)) continue
+              found.add(dep.file)
+              walk(dep)
+            }
+          }
+          try {
+            for (const mod of server.moduleGraph.getModulesByFile(file.split(path.sep).join('/')) ?? []) walk(mod)
+          } catch {
+            /* a dev server without this module graph: only what the preview fetched counts */
+          }
+          return [...found]
+        },
+      })
 
       // The shell's own build: when it changes (working on Moorp itself), open shells reload.
       const shellDist = shellDir()
@@ -174,7 +209,9 @@ startPreview({
       let sourceTimer: ReturnType<typeof setTimeout> | undefined
       const sourceChanged = (file: string) => {
         const rel = path.relative(root, file)
-        if (rel.startsWith('..') || path.isAbsolute(rel) || /^(\.visual-canvas|node_modules|\.git)([\\/]|$)/.test(rel) || file === shellIndex) return
+        if (rel.startsWith('..') || path.isAbsolute(rel) || /^(node_modules|\.git)([\\/]|$)/.test(rel) || file === shellIndex) return
+        // In .visual-canvas, frames show the mock data and run preview.ts; the canvases, prototypes and guides are Moorp's.
+        if (/^\.visual-canvas([\\/]|$)/.test(rel) && (store.pathOf(file) || prototypes.nameOf(file) || !/^\.visual-canvas[\\/](data[\\/]|preview\.)/.test(rel))) return
         clearTimeout(sourceTimer)
         sourceTimer = setTimeout(() => emit({ type: 'source', path: '' }), 300)
       }
@@ -191,10 +228,14 @@ startPreview({
       heartbeat.unref()
       server.httpServer?.on('close', () => (clearInterval(heartbeat), propReader.close()))
 
+      // Which names this server may be asked for. A plugin's routes are reached before Vite's own check of that
+      // (`server.allowedHosts`), so everything under /__moorp makes the same check itself (http.ts).
+      const hosts = hostRulesOf(server.config)
       server.middlewares.use('/__moorp', async (req, res, next) => {
         const url = new URL(req.url ?? '/', 'http://x')
         const route = url.pathname
         try {
+          assertHost(req, hosts)
           if (route.startsWith('/api/')) return await api(route, url, req, res)
           if (route === '/preview.html') {
             res.setHeader('Content-Type', 'text/html; charset=utf-8')
@@ -227,6 +268,21 @@ startPreview({
         if (route === '/api/frame-check' && method === 'GET') {
           const ownOrigin = `http://${req.headers.host}`
           return send(res, 200, await checkFrame(url.searchParams.get('url') ?? '', ownOrigin))
+        }
+        if (route === '/api/frame-deps' && method === 'POST') {
+          assertSameOriginJson(req)
+          const body = (await readJson(req, 8_000_000)) as { deps?: unknown; now?: unknown } | null
+          const deps = Array.isArray(body?.deps) ? body.deps.filter((d): d is Fetched => Array.isArray(d) && typeof d[0] === 'string' && typeof d[1] === 'number') : []
+          // The fetch times are by the browser's clock: `now` is that clock as the request left.
+          return send(res, 200, frameDeps.resolve(deps, typeof body?.now === 'number' ? Date.now() - body.now : 0))
+        }
+        if (route === '/api/frame-hashes' && method === 'POST') {
+          assertSameOriginJson(req)
+          const body = (await readJson(req, 8_000_000)) as { files?: unknown; frames?: unknown } | null
+          const files = Array.isArray(body?.files) ? body.files.map(String) : []
+          const frames: Record<string, number[]> = {}
+          if (body?.frames && typeof body.frames === 'object') for (const [id, at] of Object.entries(body.frames)) if (Array.isArray(at)) frames[id] = at.map(Number)
+          return send(res, 200, { hashes: frameDeps.hashes(files, frames) })
         }
         if (route === '/api/events' && method === 'GET') {
           res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive' })
