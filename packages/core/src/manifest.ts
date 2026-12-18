@@ -79,6 +79,8 @@ export type Frame = {
 
 export type Canvas = {
   version: 1
+  /** The colour behind the frames (a CSS colour). Without it, the canvas follows Moorp's light or dark theme. */
+  background?: string
   frames: Frame[]
 }
 
@@ -153,6 +155,7 @@ export function validateCanvas(input: unknown): string[] {
   if (typeof input !== 'object' || input === null) return ['canvas must be an object']
   const c = input as Record<string, unknown>
   if (c.version !== 1) errors.push('version must be 1')
+  if (c.background !== undefined && typeof c.background !== 'string') errors.push('background must be a string')
   if (!Array.isArray(c.frames)) return [...errors, 'frames must be an array']
   const seen = new Set<string>()
   c.frames.forEach((raw, i) => {

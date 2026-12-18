@@ -4,6 +4,16 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Moorp</title>
+    <!-- The mark alone, with no background: black for light tab bars, white for dark ones. The PNGs are for browsers
+         without SVG favicons; the touch icon and the manifest give the Dock and installed apps a filled tile. Once the
+         shell runs, favicon.ts keeps one icon that follows the browser's colour scheme, or the project's own
+         (.visual-canvas/brand.json). -->
+    <link rel="icon" href="/favicon-light.svg" type="image/svg+xml" media="(prefers-color-scheme: light)" />
+    <link rel="icon" href="/favicon-dark.svg" type="image/svg+xml" media="(prefers-color-scheme: dark)" />
+    <link rel="icon" href="/favicon-light-32.png" sizes="32x32" type="image/png" media="(prefers-color-scheme: light)" />
+    <link rel="icon" href="/favicon-dark-32.png" sizes="32x32" type="image/png" media="(prefers-color-scheme: dark)" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/manifest.webmanifest" />
     <script>
       // Apply the theme before first paint (same rule as src/theme.ts) so there is no flash.
       try {

@@ -18,7 +18,7 @@ function remove() {
 </script>
 
 <template>
-  <aside class="panel bg-base flex min-w-0 flex-col overflow-auto border-l">
+  <aside class="panel bg-base flex min-w-0 flex-col overflow-auto border-l [scrollbar-gutter:stable]">
     <template v-if="ws.table">
       <header class="flex flex-col gap-1.5 border-b p-3">
         <strong class="type-heading-4 truncate">{{ ws.table }}</strong>

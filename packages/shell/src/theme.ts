@@ -39,7 +39,8 @@ export function setTheme(mode: ThemeMode) {
   applyTheme()
 }
 
-const order: ThemeMode[] = ['system', 'light', 'dark']
-export function cycleTheme() {
-  setTheme(order[(order.indexOf(theme.mode) + 1) % order.length]!)
+/** Switches between light and dark. Until the first switch the mode is `system` and follows the computer's setting;
+ *  after it, the choice holds. */
+export function toggleTheme() {
+  setTheme(theme.dark ? 'light' : 'dark')
 }

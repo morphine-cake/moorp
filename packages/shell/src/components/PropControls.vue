@@ -109,7 +109,7 @@ function setProps() {
 </script>
 
 <template>
-  <PanelSection title="Props" hint="Read from the component's defineProps types and saved in the frame. Several frames can show one component in different states.">
+  <PanelSection title="Props" collapsible hint="Read from the component's defineProps types and saved in the frame. Several frames can show one component in different states.">
     <template v-if="controls" #actions>
       <Tooltip :text="asJson ? 'Show controls' : 'Edit as JSON'">
         <Button variant="ghost" size="icon-xs" class="fg-ghost" :aria-label="asJson ? 'Show controls' : 'Edit as JSON'" @click="asJson = !asJson">
@@ -122,44 +122,46 @@ function setProps() {
     <p v-else-if="loading && !controls" class="text-[11px] leading-4 fg-ghost">Reading props…</p>
     <template v-else-if="controls && !showJson">
       <p v-if="!controls.length" class="text-[11px] leading-4 fg-ghost">This component has no props.</p>
-      <div v-for="c in controls" :key="c.name" class="flex flex-col gap-1">
-        <PropRow :label="c.name" :for="`p-prop-${c.name}`" :cols="1">
-          <template v-if="c.kind === 'select' || c.kind === 'boolean'">
-            <Select
+      <div v-if="controls.length" class="flex flex-col gap-3">
+        <div v-for="c in controls" :key="c.name" class="flex flex-col gap-1">
+          <PropRow :label="c.name" :for="`p-prop-${c.name}`" :cols="1" stacked>
+            <template v-if="c.kind === 'select' || c.kind === 'boolean'">
+              <Select
+                size="sm"
+                :model-value="selectValue(values[c.name])"
+                :options="optionsFor(c)"
+                :placeholder="c.required ? 'Choose…' : undefined"
+                :invalid="c.required && values[c.name] === undefined"
+                @update:model-value="setChoice(c.name, $event)"
+              />
+            </template>
+            <Input
+              v-else-if="c.kind === 'text' || c.kind === 'number'"
+              :id="`p-prop-${c.name}`"
               size="sm"
-              :model-value="selectValue(values[c.name])"
-              :options="optionsFor(c)"
-              :placeholder="c.required ? 'Choose…' : undefined"
-              :invalid="c.required && values[c.name] === undefined"
-              @update:model-value="setChoice(c.name, $event)"
+              :type="c.kind === 'number' ? 'number' : 'text'"
+              :model-value="values[c.name] === undefined ? '' : show(values[c.name])"
+              :placeholder="placeholder(c)"
+              :aria-invalid="fieldErrors[c.name] ? 'true' : undefined"
+              @change="setField(c, $event)"
             />
-          </template>
-          <Input
-            v-else-if="c.kind === 'text' || c.kind === 'number'"
-            :id="`p-prop-${c.name}`"
-            size="sm"
-            :type="c.kind === 'number' ? 'number' : 'text'"
-            :model-value="values[c.name] === undefined ? '' : show(values[c.name])"
-            :placeholder="placeholder(c)"
-            :aria-invalid="fieldErrors[c.name] ? 'true' : undefined"
-            @change="setField(c, $event)"
-          />
-          <Textarea
-            v-else
-            :id="`p-prop-${c.name}`"
-            size="sm"
-            rows="3"
-            spellcheck="false"
-            class="font-mono"
-            :model-value="jsonText(values[c.name])"
-            :placeholder="c.default !== undefined ? jsonText(c.default) : c.type"
-            :aria-invalid="fieldErrors[c.name] ? 'true' : undefined"
-            @change="setField(c, $event)"
-          />
-        </PropRow>
-        <p v-if="fieldErrors[c.name]" class="pl-[84px] text-[11px] leading-4 fg-error">{{ fieldErrors[c.name] }}</p>
-        <p v-else-if="c.description" class="pl-[84px] text-[11px] leading-4 fg-ghost">{{ c.description }}</p>
-        <p v-else-if="c.kind === 'json' || c.required" class="pl-[84px] type-code-xs fg-ghost truncate" :title="c.type">{{ c.type }}{{ c.required ? ' · required' : '' }}</p>
+            <Textarea
+              v-else
+              :id="`p-prop-${c.name}`"
+              size="sm"
+              rows="3"
+              spellcheck="false"
+              class="font-mono"
+              :model-value="jsonText(values[c.name])"
+              :placeholder="c.default !== undefined ? jsonText(c.default) : c.type"
+              :aria-invalid="fieldErrors[c.name] ? 'true' : undefined"
+              @change="setField(c, $event)"
+            />
+          </PropRow>
+          <p v-if="fieldErrors[c.name]" class="text-[11px] leading-4 fg-error">{{ fieldErrors[c.name] }}</p>
+          <p v-else-if="c.description" class="text-[11px] leading-4 fg-ghost">{{ c.description }}</p>
+          <p v-else-if="c.kind === 'json' || c.required" class="type-code-xs fg-ghost truncate" :title="c.type">{{ c.type }}{{ c.required ? ' · required' : '' }}</p>
+        </div>
       </div>
       <p v-if="extras.length" class="text-[11px] leading-4 fg-ghost">
         Also set, but not a prop of this component: <code class="type-code-xs">{{ extras.join(', ') }}</code>. They are passed as attributes; edit them as JSON.

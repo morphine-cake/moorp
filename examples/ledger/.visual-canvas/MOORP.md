@@ -17,6 +17,7 @@ app, follow `PROTOTYPING.md` next to this file.
 | `.visual-canvas/data/<table>.json` | Mock data, one table per file. | Data tab, or the file |
 | `.visual-canvas/prototypes/<Name>.json` | A prototype: which screen each route shows. | Prototype tab, or the file |
 | `.visual-canvas/preview.ts` | Runs before every frame: global CSS, fonts, plugins, theme set-up. | The file |
+| `.visual-canvas/brand.json` | Optional: your logo or name at the top of the sidebar, and your tab icon, instead of Moorp's (see Settings). | The file |
 | `.visual-canvas/MOORP.md`, `PROTOTYPING.md` | These guides. | Moorp |
 
 All of them are meant to be committed. Edits on disk show on the canvas at once, whoever makes them. Snapshots of
@@ -44,6 +45,7 @@ file in its properties, or ask an assistant to write the component and set `sour
 ```json
 {
   "version": 1,
+  "background": "#f4f4f5",
   "frames": [
     {
       "id": "frame-1",
@@ -69,6 +71,7 @@ file in its properties, or ask an assistant to write the component and set `sour
 
 | Field | Meaning |
 | --- | --- |
+| `background` | Optional, on the canvas itself: the colour behind the frames (a CSS colour). Without it the canvas follows Moorp's light or dark theme. |
 | `id` | `frame-<n>`, unique in the canvas and never reused. A new frame takes the next number. |
 | `name` | Shown above the frame and in the sidebar. |
 | `type` | `"design"` (component frame) or `"page"` (page frame). |
@@ -211,6 +214,23 @@ Moorp runs with the project's own Vite config: aliases, plugins and `server` opt
 
 To use a setting every time, put it in the project's `package.json` scripts, for example
 `"canvas": "moorp dev --port 5180"`.
+
+### Your logo
+
+The top of the sidebar shows Moorp's logo. To show your own logo, your product's name, or both, add
+`.visual-canvas/brand.json`:
+
+```json
+{ "logo": "brand/logo.svg", "logoDark": "brand/logo-white.svg", "text": "Acme Design" }
+```
+
+- `logo`: an image in `.visual-canvas/` (SVG, PNG, JPEG, WebP, GIF or AVIF, at most 1 MB), shown 20 px high.
+- `logoDark`: optional, shown instead of `logo` in the dark theme (a light logo for a dark background).
+- `text`: a name, shown beside the logo, or alone without one.
+- `favicon`: optional, an image shown as the browser tab's icon instead of Moorp's (a square SVG or PNG).
+- `faviconDark`: optional, the tab's icon when the browser is dark (a white mark for a dark tab bar).
+
+Changes show at once. If the file has a mistake, `moorp dev` says what it is and the sidebar shows Moorp's logo.
 
 ## How a big canvas stays fast
 

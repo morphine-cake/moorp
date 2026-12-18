@@ -4,13 +4,16 @@ import type { Presentation } from '@moorp/core'
 import { ChevronRight, CircleCheck, Laptop, ListFilter, LocateFixed, Monitor, Moon, RotateCcw, Smartphone, Sun, Tablet } from 'lucide-vue-next'
 import { AlignHorizontalJustifyCenter, AlignHorizontalJustifyEnd, AlignHorizontalJustifyStart, AlignVerticalJustifyCenter, AlignVerticalJustifyEnd, AlignVerticalJustifyStart, Copy, Code, Focus, MessageSquarePlus, SquareArrowOutUpRight, Trash2 } from 'lucide-vue-next'
 import { api } from '../api'
-import { bindSource, copyFrame, deleteCanvas, fitFrames, openFrameInTab, openFrameSource, openNote, patchFrame, removeFrame, removeNote, resetView, runAction, selectedFrame as frame, setFrameType, setNoteDone, state } from '../store'
+import { bindSource, copyFrame, deleteCanvas, fitFrames, openFrameInTab, openFrameSource, openNote, patchFrame, removeFrame, removeNote, resetView, runAction, selectedFrame as frame, setCanvasBackground, setFrameType, setNoteDone, state } from '../store'
+import { renameInPlace } from '../tree'
+import { nameOf, parentOf, pathIn } from '../tree-order'
 import { timeAgo } from '../notes'
 import PanelSection from './PanelSection.vue'
 import PropRow from './PropRow.vue'
 import PropControls from './PropControls.vue'
 import Badge from '@/components/ui/Badge.vue'
 import ColorPicker from '@/components/ui/ColorPicker.vue'
+import ConfirmPopover from '@/components/ui/ConfirmPopover.vue'
 import Button from '@/components/ui/Button.vue'
 import Input from '@/components/ui/Input.vue'
 import Kbd from '@/components/ui/Kbd.vue'
@@ -73,9 +76,17 @@ async function setUrl(e: Event) {
   patchFrame(id(), { url })
 }
 
+/** A new name for the open canvas, in the same folder and the same place in it (tree.ts). */
+async function renameCurrent(e: Event) {
+  const el = e.target as HTMLInputElement
+  const from = state.current
+  const name = el.value.trim()
+  if (!from) return
+  if (!name || name === nameOf(from) || !(await renameInPlace(from, pathIn(parentOf(from), name)))) el.value = nameOf(state.current ?? from)
+}
+
 function removeCanvas() {
-  const path = state.current
-  if (path && window.confirm(`Delete canvas “${path}”? Source files are not touched.`)) void deleteCanvas(path)
+  if (state.current) void deleteCanvas(state.current)
 }
 
 // Select options. Option values cannot be empty strings, so "unset" has a name ("default", "visible").
@@ -128,7 +139,7 @@ const showDone = ref(false)
 </script>
 
 <template>
-  <aside class="panel bg-base flex min-w-0 flex-col overflow-auto border-l">
+  <aside class="panel bg-base flex min-w-0 flex-col overflow-auto border-l [scrollbar-gutter:stable]">
     <template v-if="frame">
       <header class="flex flex-col gap-1.5 border-b p-3">
         <div class="flex items-center gap-2">
@@ -315,8 +326,6 @@ const showDone = ref(false)
         </PropRow>
       </PanelSection>
 
-      <PropControls v-if="!isUrl" :frame="frame" />
-
       <PanelSection v-if="!isUrl" title="Presentation" hint="Frame settings only: they never change the component's own CSS.">
         <PropRow label="Background" for="p-bg" :cols="1">
           <ColorPicker id="p-bg" :model-value="frame.presentation?.background ?? ''" @update:model-value="setPres({ background: $event || undefined })" />
@@ -338,6 +347,8 @@ const showDone = ref(false)
         </PropRow>
       </PanelSection>
 
+      <!-- Last, since a component can have many props: the frame's own settings stay near the top. -->
+      <PropControls v-if="!isUrl" :frame="frame" />
     </template>
 
     <template v-else-if="state.current">
@@ -353,22 +364,43 @@ const showDone = ref(false)
         </div>
         <span class="type-code-s fg-ghost truncate">{{ state.current }}</span>
       </header>
-      <PanelSection title="Shortcuts (as in Figma)" hint="Ctrl instead of ⌘ on Windows and Linux.">
+      <PanelSection>
+        <PropRow label="Name" for="c-name" :cols="1">
+          <Input
+            id="c-name"
+            :key="state.current"
+            size="sm"
+            :model-value="nameOf(state.current)"
+            @change="renameCurrent"
+            @keydown.enter="($event.target as HTMLInputElement).blur()"
+          />
+        </PropRow>
+        <PropRow label="Background" for="c-bg" :cols="1" hint="The colour behind the frames. Empty: the canvas follows Moorp's light or dark theme.">
+          <ColorPicker id="c-bg" placeholder="Theme" :model-value="state.canvas?.background ?? ''" @update:model-value="setCanvasBackground($event || undefined)" />
+        </PropRow>
+      </PanelSection>
+      <PanelSection>
+        <ConfirmPopover
+          title="Delete this canvas?"
+          :message="`${state.current} and its frames and notes go. Your source files are not touched.`"
+          @confirm="removeCanvas"
+        >
+          <Button
+            variant="destructive"
+            size="sm"
+            class="self-start text-xs"
+            title="Deletes this canvas's layout file only. Application source files are never touched."
+          ><Trash2 /> Delete canvas</Button>
+        </ConfirmPopover>
+      </PanelSection>
+      <!-- Last and folded at first: a reference, not a setting. -->
+      <PanelSection title="Shortcuts (as in Figma)" hint="Ctrl instead of ⌘ on Windows and Linux." collapsible closed-by-default>
         <dl class="flex flex-col gap-1.5">
           <div v-for="[label, keys] in shortcuts" :key="label" class="flex items-center justify-between gap-3">
             <dt class="type-body-s fg-ghost">{{ label }}</dt>
             <dd class="flex flex-wrap justify-end gap-1"><Kbd v-for="k in keys" :key="k">{{ k }}</Kbd></dd>
           </div>
         </dl>
-      </PanelSection>
-      <PanelSection>
-        <Button
-          variant="destructive"
-          size="sm"
-          class="self-start text-xs"
-          title="Deletes this canvas's layout file only. Application source files are never touched."
-          @click="removeCanvas"
-        ><Trash2 /> Delete canvas</Button>
       </PanelSection>
     </template>
   </aside>

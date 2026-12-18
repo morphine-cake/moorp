@@ -6,6 +6,7 @@ import Button from '@/components/ui/Button.vue'
 import Input from '@/components/ui/Input.vue'
 import ToggleGroup from '@/components/ui/ToggleGroup.vue'
 import Tooltip from '@/components/ui/Tooltip.vue'
+import ThemeToggle from '@/components/ui/ThemeToggle.vue'
 import { ws } from '../workspace'
 import { bindPrototype, navigatePrototype, prototypeRoute } from '../prototype'
 
@@ -76,6 +77,7 @@ const scale = computed(() => {
         <Tooltip text="Open in a new tab">
           <Button as="a" variant="ghost" size="icon-sm" aria-label="Open in a new tab" :href="src + '#' + route.path" target="_blank" rel="noopener"><SquareArrowOutUpRight /></Button>
         </Tooltip>
+        <ThemeToggle />
       </form>
       <div ref="stage" class="relative min-h-0 flex-1 overflow-hidden" :class="size.width ? 'grid place-items-center' : ''">
         <div

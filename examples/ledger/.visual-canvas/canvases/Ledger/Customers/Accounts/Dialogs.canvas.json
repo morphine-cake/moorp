@@ -3,33 +3,35 @@
   "frames": [
     {
       "id": "frame-1",
-      "name": "New invoice",
+      "name": "New customer",
       "type": "design",
       "source": {
-        "file": "src/components/NewInvoiceDialog.vue"
+        "file": "src/components/NewCustomerDialog.vue"
       },
       "x": 0,
       "y": 0,
       "width": 720,
       "height": 720,
       "presentation": {
-        "background": "var(--accent-soft)"
+        "background": "var(--bg)"
       }
     },
     {
       "id": "frame-2",
-      "name": "Record payment",
+      "name": "New invoice / Kite Labs",
       "type": "design",
       "source": {
-        "file": "src/components/RecordPaymentDialog.vue"
+        "file": "src/components/NewInvoiceDialog.vue"
       },
-      "x": 780,
+      "x": 840,
       "y": 0,
       "width": 720,
       "height": 720,
       "props": {
-        "invoice": "INV-1042",
-        "amount": 3720
+        "customer": "kite"
+      },
+      "presentation": {
+        "background": "var(--bg)"
       }
     }
   ]

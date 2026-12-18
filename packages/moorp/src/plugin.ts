@@ -18,6 +18,7 @@ import { listSources } from './sources.ts'
 import { createPropReader } from './props.ts'
 import { previewDeps, previewFiles } from './warmup.ts'
 import { syncGuides } from './guides.ts'
+import { createBrand } from './brand.ts'
 
 /** The name notes are signed with: the project's `git config user.name`, else the OS user. Read once per server. */
 function authorName(root: string): string {
@@ -155,6 +156,16 @@ startPreview({
       const data = createDataStore(root)
       const prototypes = createPrototypeStore(root)
       const propReader = createPropReader(root)
+      // The logo or name at the top of the sidebar (.visual-canvas/brand.json). Problems are said once per change.
+      const brand = createBrand(root)
+      let brandReport = ''
+      const reportBrand = () => {
+        const { errors } = brand.read()
+        const report = errors.join('; ')
+        if (report && report !== brandReport) server.config.logger.warn(`[moorp] .visual-canvas/brand.json: ${report}. The sidebar shows Moorp's logo instead.`)
+        brandReport = report
+      }
+      reportBrand()
       const sse = new Set<ServerResponse>()
       // Which files a frame's picture was taken from (frame-deps.ts).
       const STYLE = /\.(css|scss|sass|less|styl|stylus|pcss|postcss|sss)$/i
@@ -187,7 +198,7 @@ startPreview({
       // The shell's own build: when it changes (working on Moorp itself), open shells reload.
       const shellDist = shellDir()
       const shellIndex = shellDist ? path.join(shellDist, 'index.html') : null
-      server.watcher.add([store.dir, data.dir, prototypes.dir, ...(shellIndex ? [shellIndex] : [])])
+      server.watcher.add([store.dir, data.dir, prototypes.dir, path.dirname(brand.file), ...(shellIndex ? [shellIndex] : [])])
       const emit = (event: object) => sse.forEach((c) => c.write(`data: ${JSON.stringify(event)}\n\n`))
       const changed = (file: string) => {
         const p = store.pathOf(file)
@@ -197,6 +208,10 @@ startPreview({
         const proto = prototypes.nameOf(file)
         if (proto) emit({ type: 'prototype', path: proto })
         if (file === shellIndex) emit({ type: 'shell', path: '' })
+        if (brand.concerns(file)) {
+          reportBrand()
+          emit({ type: 'brand', path: '' })
+        }
       }
       server.watcher.on('add', changed).on('change', changed).on('unlink', changed)
       // Code edits can change a component's props: open panels read them again (once per burst of saves).
@@ -254,13 +269,26 @@ startPreview({
       async function api(route: string, url: URL, req: import('node:http').IncomingMessage, res: ServerResponse) {
         const method = req.method ?? 'GET'
         const p = url.searchParams.get('path')
-        if (route === '/api/info' && method === 'GET') return send(res, 200, { root: path.basename(root), adapter, hasPreviewSetup: !!previewSetup(), user: (user ??= authorName(root)), snapshotCache: options.snapshotCache !== false })
+        if (route === '/api/info' && method === 'GET') return send(res, 200, { root: path.basename(root), adapter, hasPreviewSetup: !!previewSetup(), user: (user ??= authorName(root)), snapshotCache: options.snapshotCache !== false, brand: brand.info('/__moorp/api/brand-logo') })
+        // The project's logo for the sidebar, or its favicon. An SVG is shown through <img> or as an icon (no scripts
+        // run there); opened by itself, the policy below keeps it from running any either.
+        if (route === '/api/brand-logo' && method === 'GET') {
+          const dark = url.searchParams.get('theme') === 'dark'
+          const image = brand.image(url.searchParams.get('kind') === 'favicon' ? (dark ? 'faviconDark' : 'favicon') : dark ? 'dark' : 'light')
+          if (!image) return send(res, 404, { error: 'No such image is set in .visual-canvas/brand.json.' })
+          res.statusCode = 200
+          res.setHeader('Content-Type', image.type)
+          res.setHeader('Cache-Control', 'no-cache')
+          res.setHeader('X-Content-Type-Options', 'nosniff')
+          res.setHeader('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; sandbox")
+          return void res.end(image.body)
+        }
         // The shell checks that `lane-N.localhost` reaches this server before it loads frames from there.
         if (route === '/api/lane' && method === 'GET') {
           res.setHeader('Access-Control-Allow-Origin', '*')
           return send(res, 200, { lane: true })
         }
-        if (route === '/api/canvases' && method === 'GET') return send(res, 200, { canvases: store.list() })
+        if (route === '/api/canvases' && method === 'GET') return send(res, 200, { canvases: store.list(), folders: store.folders() })
         if (route === '/api/sources' && method === 'GET') return send(res, 200, { sources: listSources(root) })
         if (route === '/api/props' && method === 'GET') return send(res, 200, await propReader.read(url.searchParams.get('file') ?? '', url.searchParams.get('export') ?? undefined))
         if (route === '/api/outline' && method === 'GET') return send(res, 200, { outline: store.outline() })
@@ -328,6 +356,21 @@ startPreview({
           const body = (await readJson(req)) as { from?: string; to?: string } | null
           prototypes.rename(body?.from as string, body?.to as string)
           return send(res, 200, { ok: true })
+        }
+        if (route === '/api/folder' && method === 'POST') {
+          assertSameOriginJson(req)
+          store.createFolder(p)
+          return send(res, 200, { ok: true })
+        }
+        if (route === '/api/folder/rename' && method === 'POST') {
+          assertSameOriginJson(req)
+          const body = (await readJson(req)) as { from?: string; to?: string } | null
+          store.moveFolder(body?.from, body?.to)
+          return send(res, 200, { ok: true })
+        }
+        if (route === '/api/folder' && method === 'DELETE') {
+          assertSameOrigin(req)
+          return send(res, 200, { ok: true, removed: store.removeFolder(p) })
         }
         if (route === '/api/canvas/rename' && method === 'POST') {
           assertSameOriginJson(req)

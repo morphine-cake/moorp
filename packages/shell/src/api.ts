@@ -16,18 +16,22 @@ const json = (method: string, body?: unknown): RequestInit => ({
 })
 const q = (path: string) => `?path=${encodeURIComponent(path)}`
 
+/** The project's logo and/or name for the top of the sidebar, and its tab icon (`.visual-canvas/brand.json`); empty shows Moorp's. */
+export type Brand = { text?: string; logo?: string; logoDark?: string; favicon?: string; faviconDark?: string }
 /**
  * `user`: the name notes are signed with (git user.name, else the OS user; empty if neither is known).
  * `snapshotCache`: whether frame snapshots are kept in the browser between visits (see preview-cache.ts).
+ * `brand`: what the slot at the top of the sidebar shows.
  */
-export type Info = { root: string; adapter: string; hasPreviewSetup: boolean; user?: string; snapshotCache?: boolean }
+export type Info = { root: string; adapter: string; hasPreviewSetup: boolean; user?: string; snapshotCache?: boolean; brand?: Brand }
 export type OutlineFrame = { id: string; name: string; type: FrameType }
 export type TableInfo = { name: string; rows: number }
 export type FrameCheck = { embeddable: boolean; reason: string; checked?: boolean }
 
 export const api = {
   info: () => request<Info>('/info'),
-  list: () => request<{ canvases: string[] }>('/canvases').then((r) => r.canvases),
+  /** The canvases, and every folder they sit in, empty folders too. */
+  list: () => request<{ canvases: string[]; folders?: string[] }>('/canvases').then((r) => ({ canvases: r.canvases, folders: r.folders ?? [] })),
   /** Frame names and types of every canvas, for the sidebar's layer list. */
   colorTokens: () => request<{ tokens: { name: string; value: string; file: string }[] }>('/color-tokens').then((r) => r.tokens),
   /** The project's .vue files (paths from the project root), for the frame picker. */
@@ -39,6 +43,10 @@ export const api = {
   get: (path: string) => request<{ canvas: Canvas | null; errors: string[] }>('/canvas' + q(path)),
   save: (path: string, canvas: Canvas) => request<{ ok: true }>('/canvas' + q(path), json('PUT', canvas)),
   create: (path: string) => request<{ ok: true }>('/canvas' + q(path), json('POST')),
+  createFolder: (path: string) => request<{ ok: true }>('/folder' + q(path), json('POST')),
+  /** Deletes a folder with the canvases in it; returns those canvases. */
+  removeFolder: (path: string) => request<{ ok: true; removed: string[] }>('/folder' + q(path), { method: 'DELETE' }),
+  moveFolder: (from: string, to: string) => request<{ ok: true }>('/folder/rename', json('POST', { from, to })),
   remove: (path: string) => request<{ ok: true }>('/canvas' + q(path), { method: 'DELETE' }),
   rename: (from: string, to: string) => request<{ ok: true }>('/canvas/rename', json('POST', { from, to })),
   tables: () => request<{ tables: TableInfo[] }>('/data/tables').then((r) => r.tables),
@@ -87,6 +95,8 @@ export function subscribe(onCanvas: (path: string) => void, on: FileEvents = {})
       else if (msg.type === 'code') window.dispatchEvent(new Event('moorp:code'))
       // Any project file changed: snapshots of frames that do not run may be out of date.
       else if (msg.type === 'source') window.dispatchEvent(new Event('moorp:source'))
+      // brand.json or its logo changed: the sidebar shows the new one.
+      else if (msg.type === 'brand') window.dispatchEvent(new Event('moorp:brand'))
       // The shell itself was rebuilt (working on Moorp): load the new build. The pause lets a pending save finish.
       else if (msg.type === 'shell') setTimeout(() => location.reload(), 500)
     } catch {

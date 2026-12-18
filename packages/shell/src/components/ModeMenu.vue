@@ -1,15 +1,15 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { DropdownMenuContent, DropdownMenuItem, DropdownMenuPortal, DropdownMenuRoot, DropdownMenuTrigger } from 'reka-ui'
-import { AppWindow, Check, ChevronDown, Frame, Table2 } from 'lucide-vue-next'
+import { Check, ChevronDown, Database, MousePointerClick, PenTool } from 'lucide-vue-next'
 import { setMode, ws, type Mode } from '../workspace'
 import { state } from '../store'
 
 // Framer-style workspace switcher at the top left of the sidebar.
-const modes: { value: Mode; label: string; hint: string; icon: typeof Frame }[] = [
-  { value: 'design', label: 'Design', hint: 'Canvas of live frames', icon: Frame },
-  { value: 'prototype', label: 'Prototype', hint: 'Use the app like a website', icon: AppWindow },
-  { value: 'data', label: 'Data', hint: 'Mock data tables', icon: Table2 },
+const modes: { value: Mode; label: string; hint: string; icon: typeof PenTool }[] = [
+  { value: 'design', label: 'Design', hint: 'Canvas of live frames', icon: PenTool },
+  { value: 'prototype', label: 'Prototype', hint: 'Use the app like a website', icon: MousePointerClick },
+  { value: 'data', label: 'Data', hint: 'Mock data tables', icon: Database },
 ]
 const current = computed(() => modes.find((m) => m.value === ws.mode)!)
 </script>
@@ -17,13 +17,13 @@ const current = computed(() => modes.find((m) => m.value === ws.mode)!)
 <template>
   <DropdownMenuRoot>
     <DropdownMenuTrigger
-      class="bg-menu shadow-elevation-menu type-heading-4 flex h-9 min-w-0 items-center gap-2 rounded-xl pr-2 pl-1.5 outline-none hover:brightness-[0.98] focus-visible:ring-2 focus-visible:ring-[var(--brand-bg)]"
+      class="bg-menu shadow-elevation-menu type-heading-4 flex h-7 min-w-0 items-center gap-1.5 rounded-lg pr-1.5 pl-2 outline-none hover:brightness-[0.98] focus-visible:ring-2 focus-visible:ring-[var(--brand-bg)]"
       :title="state.info?.root"
       aria-label="Switch workspace"
     >
-      <span class="bg-brand fg-brand-on grid size-6 shrink-0 place-items-center rounded-md"><component :is="current.icon" class="size-3.5" /></span>
+      <component :is="current.icon" class="size-4 shrink-0" />
       <span class="truncate">{{ current.label }}</span>
-      <ChevronDown class="fg-ghost size-4 shrink-0" />
+      <ChevronDown class="fg-ghost size-3.5 shrink-0" />
     </DropdownMenuTrigger>
     <DropdownMenuPortal>
       <DropdownMenuContent

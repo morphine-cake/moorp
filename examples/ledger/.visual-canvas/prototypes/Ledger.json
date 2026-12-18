@@ -24,6 +24,18 @@
       }
     },
     {
+      "path": "/customers",
+      "source": {
+        "file": "src/pages/CustomersPage.vue"
+      }
+    },
+    {
+      "path": "/customers/:id",
+      "source": {
+        "file": "src/pages/CustomerDetailPage.vue"
+      }
+    },
+    {
       "path": "/settings",
       "source": {
         "file": "src/pages/SettingsPage.vue"

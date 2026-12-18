@@ -1,0 +1,146 @@
+{
+  "version": 1,
+  "frames": [
+    {
+      "id": "frame-1",
+      "name": "Customer / All paid",
+      "type": "page",
+      "source": {
+        "file": "src/pages/CustomerDetailPage.vue"
+      },
+      "x": 0,
+      "y": 0,
+      "width": 1440,
+      "height": 900,
+      "props": {
+        "id": "northwind"
+      },
+      "presentation": {
+        "alignment": "start",
+        "verticalAlignment": "start",
+        "background": "var(--bg)"
+      }
+    },
+    {
+      "id": "frame-2",
+      "name": "Customer / Open invoice",
+      "type": "page",
+      "source": {
+        "file": "src/pages/CustomerDetailPage.vue"
+      },
+      "x": 1560,
+      "y": 0,
+      "width": 1440,
+      "height": 900,
+      "props": {
+        "id": "harbor"
+      },
+      "presentation": {
+        "alignment": "start",
+        "verticalAlignment": "start",
+        "background": "var(--bg)"
+      }
+    },
+    {
+      "id": "frame-3",
+      "name": "Customer / Overdue",
+      "type": "page",
+      "source": {
+        "file": "src/pages/CustomerDetailPage.vue"
+      },
+      "x": 3120,
+      "y": 0,
+      "width": 1440,
+      "height": 900,
+      "props": {
+        "id": "kite"
+      },
+      "presentation": {
+        "alignment": "start",
+        "verticalAlignment": "start",
+        "background": "var(--bg)"
+      }
+    },
+    {
+      "id": "frame-4",
+      "name": "Customer / Draft",
+      "type": "page",
+      "source": {
+        "file": "src/pages/CustomerDetailPage.vue"
+      },
+      "x": 4680,
+      "y": 0,
+      "width": 1440,
+      "height": 900,
+      "props": {
+        "id": "lumen"
+      },
+      "presentation": {
+        "alignment": "start",
+        "verticalAlignment": "start",
+        "background": "var(--bg)"
+      }
+    },
+    {
+      "id": "frame-5",
+      "name": "Customer / Not found",
+      "type": "page",
+      "source": {
+        "file": "src/pages/CustomerDetailPage.vue"
+      },
+      "x": 0,
+      "y": 1100,
+      "width": 1440,
+      "height": 900,
+      "props": {
+        "id": "globex"
+      },
+      "presentation": {
+        "alignment": "start",
+        "verticalAlignment": "start",
+        "background": "var(--bg)"
+      }
+    },
+    {
+      "id": "frame-6",
+      "name": "Customer / dark",
+      "type": "page",
+      "source": {
+        "file": "src/pages/CustomerDetailPage.vue"
+      },
+      "x": 1560,
+      "y": 1100,
+      "width": 1440,
+      "height": 900,
+      "props": {
+        "id": "kite"
+      },
+      "presentation": {
+        "alignment": "start",
+        "verticalAlignment": "start",
+        "background": "var(--bg)",
+        "theme": "dark"
+      }
+    },
+    {
+      "id": "frame-7",
+      "name": "Customer / mobile",
+      "type": "page",
+      "source": {
+        "file": "src/pages/CustomerDetailPage.vue"
+      },
+      "x": 3120,
+      "y": 1100,
+      "width": 375,
+      "height": 812,
+      "props": {
+        "id": "kite"
+      },
+      "presentation": {
+        "alignment": "start",
+        "verticalAlignment": "start",
+        "background": "var(--bg)"
+      }
+    }
+  ]
+}

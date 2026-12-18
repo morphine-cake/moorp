@@ -9,6 +9,8 @@ const props = withDefaults(
     size?: 'default' | 'sm'
     /** A short unit or axis shown inside the field on the right, like `px` or `X`. */
     suffix?: string
+    /** The same on the left, like `#` before a hex colour. */
+    prefix?: string
   }>(),
   { size: 'default' },
 )
@@ -32,6 +34,7 @@ const field = computed(() =>
     'disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50',
     'selection:bg-primary selection:text-primary-foreground',
     props.suffix && 'pr-7',
+    props.prefix && 'pl-5',
     attrs.class as string,
   ),
 )
@@ -39,9 +42,10 @@ const field = computed(() =>
 
 <template>
   <!-- Solid, borderless field. The structure follows codeva's components/ui/input.tsx, with a filled shape instead of a border. -->
-  <div v-if="suffix" class="relative min-w-0 w-full">
+  <div v-if="suffix || prefix" class="relative min-w-0 w-full">
+    <span v-if="prefix" class="fg-placeholder pointer-events-none absolute inset-y-0 left-2 grid place-items-center text-xs">{{ prefix }}</span>
     <input v-model="model" v-bind="rest" data-slot="input" :class="field" />
-    <span class="fg-placeholder pointer-events-none absolute inset-y-0 right-2 grid place-items-center text-xs">{{ suffix }}</span>
+    <span v-if="suffix" class="fg-placeholder pointer-events-none absolute inset-y-0 right-2 grid place-items-center text-xs">{{ suffix }}</span>
   </div>
   <input v-else v-model="model" v-bind="rest" data-slot="input" :class="field" />
 </template>

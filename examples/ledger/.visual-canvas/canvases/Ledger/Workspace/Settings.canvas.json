@@ -1,0 +1,74 @@
+{
+  "version": 1,
+  "frames": [
+    {
+      "id": "frame-1",
+      "name": "Settings",
+      "type": "page",
+      "source": {
+        "file": "src/pages/SettingsPage.vue"
+      },
+      "x": 0,
+      "y": 0,
+      "width": 1440,
+      "height": 900,
+      "presentation": {
+        "alignment": "start",
+        "verticalAlignment": "start",
+        "background": "var(--bg)"
+      }
+    },
+    {
+      "id": "frame-2",
+      "name": "Settings / dark",
+      "type": "page",
+      "source": {
+        "file": "src/pages/SettingsPage.vue"
+      },
+      "x": 1560,
+      "y": 0,
+      "width": 1440,
+      "height": 900,
+      "presentation": {
+        "alignment": "start",
+        "verticalAlignment": "start",
+        "background": "var(--bg)",
+        "theme": "dark"
+      }
+    },
+    {
+      "id": "frame-3",
+      "name": "Settings / tablet",
+      "type": "page",
+      "source": {
+        "file": "src/pages/SettingsPage.vue"
+      },
+      "x": 3120,
+      "y": 0,
+      "width": 768,
+      "height": 1024,
+      "presentation": {
+        "alignment": "start",
+        "verticalAlignment": "start",
+        "background": "var(--bg)"
+      }
+    },
+    {
+      "id": "frame-4",
+      "name": "Settings / mobile",
+      "type": "page",
+      "source": {
+        "file": "src/pages/SettingsPage.vue"
+      },
+      "x": 4008,
+      "y": 0,
+      "width": 375,
+      "height": 812,
+      "presentation": {
+        "alignment": "start",
+        "verticalAlignment": "start",
+        "background": "var(--bg)"
+      }
+    }
+  ]
+}

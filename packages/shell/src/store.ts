@@ -5,6 +5,7 @@ import type { Action } from './shortcuts.ts'
 import { createUndoStack } from './undo.ts'
 import { frameNameFor, pageNameFor } from './frame-names.ts'
 import { keepOnly, moveCanvas, useCache } from './preview-cache.ts'
+import { applyFavicon } from './favicon.ts'
 
 export { frameNameFor }
 
@@ -13,6 +14,8 @@ type View = { tx: number; ty: number; s: number }
 export const state = reactive({
   info: null as Info | null,
   canvases: [] as string[],
+  /** Every folder under the canvases folder, empty ones too, so that a new folder shows before it holds a canvas. */
+  folders: [] as string[],
   /** Frame names of every canvas (from the server), for the sidebar. The open canvas is read from `canvas` instead, so edits show at once. */
   outline: {} as Record<string, OutlineFrame[]>,
   current: null as string | null,
@@ -183,7 +186,9 @@ export async function openCanvas(path: string | null) {
 
 export async function refreshList() {
   const before = state.canvases.join('\n')
-  state.canvases = await api.list()
+  const list = await api.list()
+  state.canvases = list.canvases
+  state.folders = list.folders
   // A canvas is gone (deleted here or on disk): so are the snapshots kept for it.
   if (state.canvases.join('\n') !== before) void keepOnly(new Set(state.canvases))
 }
@@ -254,6 +259,17 @@ export async function init(on: FileEvents = {}) {
   try {
     state.info = await api.info()
     useCache(state.info.snapshotCache !== false)
+    applyFavicon(state.info.brand)
+    // brand.json or one of its images changed: the sidebar and the tab show the new ones.
+    window.addEventListener('moorp:brand', () => {
+      api
+        .info()
+        .then((info) => {
+          if (state.info) state.info.brand = info.brand
+          applyFavicon(info.brand)
+        })
+        .catch(() => {})
+    })
     await Promise.all([refreshList(), refreshOutline()])
     // `#prototype?…` and `#data?…` belong to the other workspaces (workspace.ts); they open the first canvas here.
     const fromHash = decodeURIComponent(location.hash.replace(/^#\/?/, ''))
@@ -292,9 +308,20 @@ export async function createCanvas(path: string) {
   }
 }
 
-export async function renameCanvas(from: string, to: string) {
-  if (from === to) return
-  if (!isValidCanvasPath(to)) return fail('Invalid canvas name.')
+export async function createFolder(path: string) {
+  if (!isValidCanvasPath(path)) return fail('Folder names may use letters, digits, spaces, "-", "_" and "."')
+  try {
+    await api.createFolder(path)
+    await refreshList()
+  } catch (e) {
+    fail(e)
+  }
+}
+
+/** Renames or moves a canvas. False if it could not be (the error is shown). */
+export async function renameCanvas(from: string, to: string): Promise<boolean> {
+  if (from === to) return true
+  if (!isValidCanvasPath(to)) return (fail('Invalid canvas name.'), false)
   try {
     await api.rename(from, to)
     await moveCanvas(from, to)
@@ -304,6 +331,46 @@ export async function renameCanvas(from: string, to: string) {
       state.current = to
       history.replaceState(null, '', `#/${to}`)
     }
+    return true
+  } catch (e) {
+    fail(e)
+    return false
+  }
+}
+
+/** Moves or renames a folder with everything in it. False if it could not be (the error is shown). */
+export async function moveFolder(from: string, to: string): Promise<boolean> {
+  if (from === to) return true
+  if (!isValidCanvasPath(to)) return (fail('Invalid folder name.'), false)
+  const inside = state.canvases.filter((c) => c.startsWith(from + '/'))
+  const moved = (c: string) => to + c.slice(from.length)
+  try {
+    await api.moveFolder(from, to)
+    for (const c of inside) {
+      await moveCanvas(c, moved(c))
+      if (expanded.delete(c)) expanded.add(moved(c))
+    }
+    saveExpanded()
+    await Promise.all([refreshList(), refreshOutline()])
+    if (state.current && inside.includes(state.current)) {
+      state.current = moved(state.current)
+      history.replaceState(null, '', `#/${state.current}`)
+    }
+    return true
+  } catch (e) {
+    fail(e)
+    return false
+  }
+}
+
+/** Deletes a folder with the canvases in it. */
+export async function deleteFolder(path: string) {
+  try {
+    const { removed } = await api.removeFolder(path)
+    for (const c of removed) expanded.delete(c)
+    saveExpanded()
+    await Promise.all([refreshList(), refreshOutline()])
+    if (state.current && removed.includes(state.current)) await openCanvas(state.canvases[0] ?? null)
   } catch (e) {
     fail(e)
   }
@@ -430,6 +497,14 @@ export function removeFrame(id: string) {
 }
 
 /** Change frame fields. Pass `save: false` while dragging and call `commit()` when the gesture ends. */
+/** The colour behind the frames; undefined goes back to the theme's. */
+export function setCanvasBackground(background: string | undefined) {
+  mutate((c) => {
+    if (background) c.background = background
+    else delete c.background
+  })
+}
+
 export function patchFrame(id: string, patch: Partial<Omit<Frame, 'id' | 'presentation'>> & { presentation?: Presentation }, { save: persist = true } = {}) {
   mutate((c) => {
     const f = c.frames.find((x) => x.id === id)

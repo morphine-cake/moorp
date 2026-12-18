@@ -1,44 +1,26 @@
 <script setup lang="ts">
 import { computed, nextTick, reactive, ref } from 'vue'
-import { AppWindow, ChevronDown, ChevronRight, Frame, LayoutGrid, Monitor, Plus, Table2 } from 'lucide-vue-next'
-import { createCanvas, expanded, framesOf, openCanvas, patchFrame, renameCanvas, selectFrameFromList, state, toggleExpanded } from '../store'
+import { ChevronDown, ChevronRight, Component as ComponentIcon, Database, LayoutDashboard, Monitor, MousePointerClick, Plus, Trash2 } from 'lucide-vue-next'
+import { createCanvas, createFolder, deleteFolder, expanded, framesOf, moveFolder, openCanvas, patchFrame, renameCanvas, selectFrameFromList, state, toggleExpanded } from '../store'
+import { canGoInto, keyOf, moveKept, movedPath, nameOf, parentOf, pathIn, place, type Item, type Kept, type Where } from '../tree-order'
+import { keepOrder, placed, renameInPlace, setKept, shownIn, tree, type Node } from '../tree'
 import type { FrameType } from '@moorp/core'
 import Button from '@/components/ui/Button.vue'
 import Input from '@/components/ui/Input.vue'
-import ThemeToggle from '@/components/ui/ThemeToggle.vue'
 import Tooltip from '@/components/ui/Tooltip.vue'
+import AddMenu from './AddMenu.vue'
+import ConfirmPopover from '@/components/ui/ConfirmPopover.vue'
 import ModeMenu from './ModeMenu.vue'
+import SidebarBrand from './SidebarBrand.vue'
 import { createPrototype, createTable, openPrototype, openTable, ws } from '../workspace'
-
-type Node = { name: string; path: string; canvas: boolean; children: Node[] }
 
 const OPEN_KEY = 'moorp:folders'
 const closed = reactive(new Set<string>(JSON.parse(localStorage.getItem(OPEN_KEY) ?? '[]') as string[]))
+const saveClosed = () => localStorage.setItem(OPEN_KEY, JSON.stringify([...closed]))
 const toggle = (p: string) => {
   closed.has(p) ? closed.delete(p) : closed.add(p)
-  localStorage.setItem(OPEN_KEY, JSON.stringify([...closed]))
+  saveClosed()
 }
-
-const tree = computed<Node[]>(() => {
-  const root: Node = { name: '', path: '', canvas: false, children: [] }
-  for (const full of state.canvases) {
-    let node = root
-    const parts = full.split('/')
-    parts.forEach((part, i) => {
-      const path = parts.slice(0, i + 1).join('/')
-      const leaf = i === parts.length - 1
-      let child = node.children.find((c) => c.name === part && c.canvas === leaf)
-      if (!child) node.children.push((child = { name: part, path, canvas: leaf, children: [] }))
-      node = child
-    })
-  }
-  const order = (n: Node) => {
-    n.children.sort((a, b) => Number(a.canvas) - Number(b.canvas) || a.name.localeCompare(b.name))
-    n.children.forEach(order)
-  }
-  order(root)
-  return root.children
-})
 
 // The list is folders, canvases, and under each expanded canvas its frames (a layer list).
 type Row =
@@ -73,8 +55,8 @@ const isSelectedFrame = (r: FrameRow) => r.canvasPath === state.current && r.id 
 const selectedLook = 'bg-[var(--brand-bg)] text-[var(--brand-fg-on)] [&_.fg-ghost]:text-inherit [&_.fg-ghost]:opacity-80'
 const quietLook = 'text-[var(--nav-item-fg-default)] hover:bg-[var(--nav-item-bg-hover)] hover:text-[var(--nav-item-fg-hover)]'
 
-// Inline "new canvas" / rename editor (for canvases and for frames).
-const editing = ref<{ kind: 'new'; folder: string } | { kind: 'rename'; path: string } | { kind: 'frame'; id: string } | null>(null)
+// Inline "new canvas" / "new folder" / rename editor (for canvases and for frames).
+const editing = ref<{ kind: 'new'; folder: string; what: 'canvas' | 'folder' } | { kind: 'rename'; path: string } | { kind: 'frame'; id: string } | null>(null)
 const draft = ref('')
 type InputRef = { $el: HTMLInputElement }
 const input = ref<InputRef[] | InputRef | null>(null)
@@ -108,10 +90,10 @@ async function finishNewPrototype(apply: boolean) {
   if (apply && name) await createPrototype(name)
 }
 
-async function startNew(folder = '') {
+async function startNew(folder = '', what: 'canvas' | 'folder' = 'canvas') {
   if (folder) closed.delete(folder)
-  editing.value = { kind: 'new', folder }
-  draft.value = 'Untitled Canvas'
+  editing.value = { kind: 'new', folder, what }
+  draft.value = what === 'folder' ? 'New Folder' : 'Untitled Canvas'
   await nextTick()
   focusInput()
 }
@@ -139,46 +121,148 @@ async function finish(apply: boolean, fromBlur = false) {
   if (fromBlur && e?.kind === 'new') return
   const name = draft.value.trim()
   if (!apply || !e || !name) return
-  if (e.kind === 'new') await createCanvas(e.folder ? `${e.folder}/${name}` : name)
-  else if (e.kind === 'frame') patchFrame(e.id, { name })
+  if (e.kind === 'new') {
+    const full = e.folder ? `${e.folder}/${name}` : name
+    const isFolder = e.what === 'folder'
+    // At the top of its folder, where its name field was (not if the name is taken: that only shows an error).
+    if (!(isFolder ? state.folders : state.canvases).includes(full)) {
+      const key = keyOf({ canvas: !isFolder, path: full })
+      keepOrder(e.folder, [key, ...shownIn(e.folder).filter((k) => k !== key)])
+    }
+    if (isFolder) (closed.delete(full), await createFolder(full))
+    else await createCanvas(full)
+  } else if (e.kind === 'frame') patchFrame(e.id, { name })
   else {
-    const folder = e.path.includes('/') ? e.path.slice(0, e.path.lastIndexOf('/') + 1) : ''
-    await renameCanvas(e.path, folder + name)
+    await renameInPlace(e.path, pathIn(parentOf(e.path), name))
   }
 }
+/** How many canvases a folder holds: one with canvases asks before it is deleted, an empty one goes at once. */
+const canvasesIn = (path: string) => state.canvases.filter((c) => c.startsWith(path + '/')).length
+
+// ---- Drag and drop -------------------------------------------------------------------------------------------------
+// A folder or a canvas goes before or after another one, or into a folder (at its top), or to the end of the top level
+// when dropped below the last row. Frames are not dragged here.
+type Target = { key: string; where: Where } // key '' = the end of the top level
+const dragging = ref<Item | null>(null)
+const target = ref<Target | null>(null)
+
+/** The folder an item dropped on `t` goes into. */
+const folderFor = (t: Target) => (t.key === '' ? '' : t.where === 'into' ? t.key.slice(2) : parentOf(t.key.slice(2)))
+
+function onDragStart(row: Row, e: DragEvent) {
+  if (row.kind === 'frame' || editing.value) return e.preventDefault()
+  dragging.value = { canvas: row.kind === 'canvas', path: row.path }
+  e.dataTransfer?.setData('text/plain', row.path)
+  if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move'
+}
+function endDrag() {
+  dragging.value = null
+  target.value = null
+}
+
+function onDragOver(row: Row, e: DragEvent) {
+  const d = dragging.value
+  if (!d || row.kind === 'frame') return
+  const box = (e.currentTarget as HTMLElement).getBoundingClientRect()
+  const y = (e.clientY - box.top) / box.height
+  // A folder: its top quarter is before it, its bottom quarter after it (when closed or empty, or that is its first
+  // item's place), the middle is into it. A canvas: its top half is before it, its bottom half after it.
+  let where: Where
+  if (row.kind === 'folder') where = y < 0.25 ? 'before' : y > 0.75 && (closed.has(row.path) || !shownIn(row.path).length) ? 'after' : 'into'
+  else where = y < 0.5 ? 'before' : 'after'
+  const t = { key: row.key, where }
+  if (row.key === keyOf(d) || !canGoInto(d, folderFor(t))) return void (target.value = null)
+  e.preventDefault()
+  if (e.dataTransfer) e.dataTransfer.dropEffect = 'move'
+  target.value = t
+}
+
+/** Below the last row: the end of the top level. In the gaps between rows the target stays as it was. */
+function onTreeOver(e: DragEvent) {
+  if (!dragging.value || e.target !== e.currentTarget) return
+  const items = (e.currentTarget as HTMLElement).querySelectorAll('[role=treeitem]')
+  const last = items[items.length - 1]?.getBoundingClientRect()
+  if (!last || e.clientY > last.bottom) target.value = { key: '', where: 'after' }
+  if (target.value) e.preventDefault()
+}
+function onTreeLeave(e: DragEvent) {
+  if (!(e.currentTarget as HTMLElement).contains(e.relatedTarget as HTMLElement | null)) target.value = null
+}
+
+async function onDrop(e: DragEvent) {
+  e.preventDefault()
+  const d = dragging.value
+  const t = target.value
+  endDrag()
+  if (!d || !t) return
+  const folder = folderFor(t)
+  const from = d.path
+  const to = pathIn(folder, from)
+  if (to !== from && (d.canvas ? state.canvases : state.folders).includes(to)) {
+    state.error = `${folder ? `“${folder}”` : 'The top level'} already has a ${d.canvas ? 'canvas' : 'folder'} named “${nameOf(from)}”.`
+    return
+  }
+  const keptBefore = JSON.stringify(placed)
+  const closedBefore = [...closed]
+  const oldKey = keyOf(d)
+  const key = keyOf({ canvas: d.canvas, path: to })
+  if (to !== from) {
+    // A folder takes its own order, and its folders', along; its open or closed state too.
+    if (!d.canvas) {
+      setKept(moveKept(placed, from, to))
+      for (const p of [...closed]) if (movedPath(p, from, to) !== p) (closed.delete(p), closed.add(movedPath(p, from, to)))
+    }
+    keepOrder(parentOf(from), shownIn(parentOf(from)).filter((k) => k !== oldKey))
+  }
+  const list = shownIn(folder).filter((k) => k !== oldKey && k !== key)
+  keepOrder(folder, t.key === '' ? [...list, key] : place(list, key, t.where === 'into' ? null : t.key, t.where))
+  if (t.where === 'into') closed.delete(folder)
+  saveClosed()
+  if (to === from) return
+  const ok = d.canvas ? await renameCanvas(from, to) : await moveFolder(from, to)
+  if (ok) return
+  // Not moved (the error is shown): the order and the open folders are as they were.
+  setKept(JSON.parse(keptBefore) as Kept)
+  closed.clear()
+  for (const p of closedBefore) closed.add(p)
+  saveClosed()
+}
+const lineAt = (row: Row) => target.value?.key === row.key && target.value.where !== 'into'
+const dropInto = (row: Row) => target.value?.key === row.key && target.value.where === 'into'
 </script>
 
 <template>
   <aside class="sidebar bg-base flex min-w-0 flex-col overflow-hidden border-r">
-    <header class="flex items-center justify-between gap-2 border-b p-3">
-      <ModeMenu />
-      <Tooltip v-if="ws.mode === 'design'" text="New canvas">
-        <Button size="icon-sm" aria-label="New canvas" @click="startNew()"><Plus /></Button>
-      </Tooltip>
-      <Tooltip v-else-if="ws.mode === 'prototype'" text="New prototype">
-        <Button size="icon-sm" aria-label="New prototype" @click="startNewPrototype()"><Plus /></Button>
-      </Tooltip>
-      <Tooltip v-else-if="ws.mode === 'data'" text="New table">
-        <Button size="icon-sm" aria-label="New table" @click="startNewTable()"><Plus /></Button>
-      </Tooltip>
+    <header class="flex flex-col gap-5 border-b px-3 pt-[18px] pb-3">
+      <SidebarBrand />
+      <div class="flex items-center justify-between gap-2">
+        <ModeMenu />
+        <AddMenu v-if="ws.mode === 'design'" label="New canvas or folder" @canvas="startNew('', 'canvas')" @folder="startNew('', 'folder')" />
+        <Tooltip v-else-if="ws.mode === 'prototype'" text="New prototype">
+          <Button size="icon-sm" aria-label="New prototype" @click="startNewPrototype()"><Plus /></Button>
+        </Tooltip>
+        <Tooltip v-else-if="ws.mode === 'data'" text="New table">
+          <Button size="icon-sm" aria-label="New table" @click="startNewTable()"><Plus /></Button>
+        </Tooltip>
+      </div>
     </header>
 
     <!-- Prototype workspace: the prototypes in .visual-canvas/prototypes. -->
     <ul v-if="ws.mode === 'prototype'" class="flex-1 space-y-0.5 overflow-auto p-2" role="listbox" aria-label="Prototypes">
       <li v-if="newPrototype !== null" class="px-1">
-        <Input ref="input" v-model="newPrototype" class="h-7" aria-label="New prototype name" @keydown.enter="finishNewPrototype(true)" @keydown.esc="finishNewPrototype(false)" @blur="finishNewPrototype(false)" />
+        <Input ref="input" v-model="newPrototype" size="sm" aria-label="New prototype name" @keydown.enter="finishNewPrototype(true)" @keydown.esc="finishNewPrototype(false)" @blur="finishNewPrototype(false)" />
       </li>
       <li
         v-for="name in ws.prototypes"
         :key="name"
-        class="flex h-8 cursor-pointer items-center gap-2 rounded-lg px-2 transition-colors select-none"
+        class="flex h-7 cursor-pointer items-center gap-1.5 rounded-lg px-2 transition-colors select-none"
         :class="ws.prototype === name ? selectedLook : quietLook"
         role="option"
         :aria-selected="ws.prototype === name"
         @click="openPrototype(name)"
       >
-        <AppWindow class="size-4 shrink-0" />
-        <span class="type-body-m min-w-0 truncate">{{ name }}</span>
+        <MousePointerClick class="size-3.5 shrink-0" />
+        <span class="type-body-s min-w-0 truncate">{{ name }}</span>
       </li>
       <li v-if="!ws.prototypes.length && newPrototype === null" class="type-body-s fg-ghost px-2 py-1">No prototypes yet. Design your screens, then ask Claude Code or Codex to “make a prototype”, or add one with +.</li>
     </ul>
@@ -186,84 +270,116 @@ async function finish(apply: boolean, fromBlur = false) {
     <!-- Data workspace: the mock data tables. -->
     <ul v-else-if="ws.mode === 'data'" class="flex-1 space-y-0.5 overflow-auto p-2" role="listbox" aria-label="Tables">
       <li v-if="newTable !== null" class="px-1">
-        <Input ref="input" v-model="newTable" class="h-7" aria-label="New table name" @keydown.enter="finishNewTable(true)" @keydown.esc="finishNewTable(false)" @blur="finishNewTable(false)" />
+        <Input ref="input" v-model="newTable" size="sm" aria-label="New table name" @keydown.enter="finishNewTable(true)" @keydown.esc="finishNewTable(false)" @blur="finishNewTable(false)" />
       </li>
       <li
         v-for="t in ws.tables"
         :key="t.name"
-        class="flex h-8 cursor-pointer items-center gap-2 rounded-lg px-2 transition-colors select-none"
+        class="flex h-7 cursor-pointer items-center gap-1.5 rounded-lg px-2 transition-colors select-none"
         :class="ws.table === t.name ? selectedLook : quietLook"
         role="option"
         :aria-selected="ws.table === t.name"
         @click="openTable(t.name)"
       >
-        <Table2 class="size-4 shrink-0" />
-        <span class="type-body-m min-w-0 truncate">{{ t.name }}</span>
+        <Database class="size-3.5 shrink-0" />
+        <span class="type-body-s min-w-0 truncate">{{ t.name }}</span>
         <span class="type-body-xs fg-ghost ml-auto shrink-0 tabular-nums">{{ t.rows }}</span>
       </li>
       <li v-if="!ws.tables.length && newTable === null" class="type-body-s fg-ghost px-2 py-1">No tables yet. Add one with +, or put a JSON array in .visual-canvas/data/.</li>
     </ul>
 
-    <ul v-else class="flex-1 space-y-0.5 overflow-auto p-2" role="tree">
+    <ul v-else class="flex-1 space-y-0.5 overflow-auto p-2" role="tree" @dragover="onTreeOver" @dragleave="onTreeLeave" @drop="onDrop">
       <li v-if="editing?.kind === 'new' && !editing.folder" class="px-1">
-        <Input ref="input" v-model="draft" class="h-7" @keydown.enter="finish(true)" @keydown.esc="finish(false)" @blur="finish(true, true)" />
+        <Input ref="input" v-model="draft" size="sm" @keydown.enter="finish(true)" @keydown.esc="finish(false)" @blur="finish(true, true)" />
       </li>
 
       <template v-for="row in rows" :key="row.key">
         <!-- Folder -->
         <li
           v-if="row.kind === 'folder'"
-          class="group flex h-8 cursor-pointer items-center gap-1.5 rounded-lg pr-1 transition-colors select-none"
-          :class="quietLook"
+          class="group relative flex h-7 cursor-pointer items-center gap-1.5 rounded-lg pr-1 transition-colors select-none"
+          :class="[quietLook, dropInto(row) && 'bg-[var(--nav-item-bg-hover)] ring-1 ring-[var(--brand-bg)] ring-inset']"
           :style="{ paddingLeft: 6 + row.depth * 14 + 'px' }"
           role="treeitem"
+          draggable="true"
           @click="toggle(row.path)"
+          @dragstart="onDragStart(row, $event)"
+          @dragend="endDrag"
+          @dragover="onDragOver(row, $event)"
+          @drop.stop="onDrop"
         >
-          <component :is="closed.has(row.path) ? ChevronRight : ChevronDown" class="fg-ghost size-4 shrink-0" />
-          <span class="type-body-m-semibold truncate">{{ row.name }}</span>
-          <Tooltip text="New canvas in this folder">
-            <Button
-              variant="ghost"
-              size="icon-xs"
-              class="ml-auto opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
-              aria-label="New canvas in this folder"
-              @click.stop="startNew(row.path)"
-            ><Plus /></Button>
+          <component :is="closed.has(row.path) ? ChevronRight : ChevronDown" class="fg-ghost size-3.5 shrink-0" />
+          <span class="type-body-s-semibold truncate">{{ row.name }}</span>
+          <!-- The tooltip wraps a <span>, not the button: the popover needs the button as its own anchor (see AddMenu). -->
+          <Tooltip text="Delete folder">
+            <span class="ml-auto inline-flex">
+              <ConfirmPopover
+                title="Delete this folder?"
+                :message="`${row.path} and the ${canvasesIn(row.path) === 1 ? 'canvas' : `${canvasesIn(row.path)} canvases`} in it go. Your source files are not touched.`"
+                :skip="!canvasesIn(row.path)"
+                @confirm="deleteFolder(row.path)"
+              >
+                <Button
+                  variant="ghost"
+                  size="icon-xs"
+                  class="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100"
+                  aria-label="Delete folder"
+                  @click.stop
+                ><Trash2 /></Button>
+              </ConfirmPopover>
+            </span>
           </Tooltip>
+          <AddMenu
+            label="Add to this folder"
+            variant="ghost"
+            size="icon-xs"
+            align="start"
+            wrapper-class="-ml-1.5"
+            button-class="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100"
+            @canvas="startNew(row.path, 'canvas')"
+            @folder="startNew(row.path, 'folder')"
+          />
+          <span v-if="lineAt(row)" class="pointer-events-none absolute right-1 h-0.5 rounded-full bg-[var(--brand-bg)]" :class="target?.where === 'before' ? '-top-0.5' : '-bottom-0.5'" :style="{ left: 6 + row.depth * 14 + 'px' }" />
         </li>
 
         <!-- Canvas -->
         <li
           v-else-if="row.kind === 'canvas'"
-          class="group flex h-8 cursor-pointer items-center gap-1.5 rounded-lg pr-2 transition-colors select-none"
+          class="group relative flex h-7 cursor-pointer items-center gap-1.5 rounded-lg pr-2 transition-colors select-none"
           :class="isCurrent(row.path) ? selectedLook : quietLook"
           :style="{ paddingLeft: 6 + row.depth * 14 + 'px' }"
           role="treeitem"
           :aria-selected="isCurrent(row.path)"
           :aria-expanded="row.count ? row.open : undefined"
+          :draggable="!(editing?.kind === 'rename' && editing.path === row.path)"
           @click="openCanvas(row.path)"
           @dblclick.stop="startRename(row.path)"
+          @dragstart="onDragStart(row, $event)"
+          @dragend="endDrag"
+          @dragover="onDragOver(row, $event)"
+          @drop.stop="onDrop"
         >
           <template v-if="editing?.kind === 'rename' && editing.path === row.path">
-            <Input ref="input" v-model="draft" class="h-7" @click.stop @keydown.enter="finish(true)" @keydown.esc="finish(false)" @blur="finish(true, true)" />
+            <Input ref="input" v-model="draft" size="sm" class="h-6" @click.stop @keydown.enter="finish(true)" @keydown.esc="finish(false)" @blur="finish(true, true)" />
           </template>
           <template v-else>
             <!-- A small arrow shows or hides this canvas's frames; canvases without frames keep the space. -->
             <button
               v-if="row.count"
               type="button"
-              class="fg-ghost hover:fg-base grid size-4 shrink-0 place-items-center rounded-sm"
+              class="fg-ghost hover:fg-base grid size-3.5 shrink-0 place-items-center rounded-sm"
               :aria-label="row.open ? 'Hide frames' : 'Show frames'"
               @click.stop="toggleExpanded(row.path)"
               @dblclick.stop
             >
-              <component :is="row.open ? ChevronDown : ChevronRight" class="size-4" />
+              <component :is="row.open ? ChevronDown : ChevronRight" class="size-3.5" />
             </button>
-            <span v-else class="size-4 shrink-0" />
-            <LayoutGrid class="size-4 shrink-0" />
-            <span class="type-body-m truncate" :class="isCurrent(row.path) && 'font-medium'">{{ row.name }}</span>
+            <span v-else class="size-3.5 shrink-0" />
+            <LayoutDashboard class="size-3.5 shrink-0" />
+            <span class="type-body-s truncate" :class="isCurrent(row.path) && 'font-medium'">{{ row.name }}</span>
             <span v-if="row.count" class="type-body-xs fg-ghost ml-auto shrink-0 tabular-nums">{{ row.count }}</span>
           </template>
+          <span v-if="lineAt(row)" class="pointer-events-none absolute right-1 h-0.5 rounded-full bg-[var(--brand-bg)]" :class="target?.where === 'before' ? '-top-0.5' : '-bottom-0.5'" :style="{ left: 6 + row.depth * 14 + 'px' }" />
         </li>
 
         <!-- A frame inside a canvas -->
@@ -282,7 +398,7 @@ async function finish(apply: boolean, fromBlur = false) {
           </template>
           <template v-else>
             <Monitor v-if="row.type === 'page'" class="fg-ghost size-3.5 shrink-0" />
-            <Frame v-else class="fg-ghost size-3.5 shrink-0" />
+            <ComponentIcon v-else class="fg-ghost size-3.5 shrink-0" />
             <span class="type-body-s truncate" :class="isSelectedFrame(row) && 'font-medium'" :title="row.id">{{ row.name }}</span>
           </template>
         </li>
@@ -292,15 +408,12 @@ async function finish(apply: boolean, fromBlur = false) {
           :style="{ paddingLeft: 6 + (row.depth + 1) * 14 + 'px' }"
           class="pr-1"
         >
-          <Input ref="input" v-model="draft" class="h-7" @keydown.enter="finish(true)" @keydown.esc="finish(false)" @blur="finish(true, true)" />
+          <Input ref="input" v-model="draft" size="sm" @keydown.enter="finish(true)" @keydown.esc="finish(false)" @blur="finish(true, true)" />
         </li>
       </template>
+      <li v-if="target?.key === ''" class="mx-1.5 h-0.5 rounded-full bg-[var(--brand-bg)]" aria-hidden="true" />
       <li v-if="!rows.length && !editing" class="type-body-s fg-ghost px-2 py-1">No canvases yet.</li>
     </ul>
 
-    <footer class="flex items-center justify-between gap-2 border-t p-2 pl-3">
-      <span class="type-body-xs fg-ghost truncate" :title="state.info?.root">{{ ws.mode === 'design' ? 'Double-click a canvas or frame to rename it.' : state.info?.root }}</span>
-      <ThemeToggle />
-    </footer>
   </aside>
 </template>
