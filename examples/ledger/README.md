@@ -12,4 +12,4 @@ A small invoicing app to try Moorp's three workspaces:
 pnpm --filter @moorp/example-ledger dev
 ```
 
-Then open http://localhost:5174/__moorp/.
+Then open http://localhost:9006/__moorp/.

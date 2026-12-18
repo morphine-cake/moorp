@@ -5,11 +5,14 @@ import path from 'node:path'
 import { runInit } from './init.ts'
 import { moorp } from './plugin.ts'
 
+/** The port `moorp dev` uses when neither --port nor vite.config gives one; if it is taken, Vite tries the next. */
+const DEFAULT_PORT = 9006
+
 const HELP = `moorp — a visual canvas for code-driven frontend design
 
 Usage:
   moorp init [--force]      Create .visual-canvas/ (preview setup and a sample canvas)
-  moorp dev [--port <n>]    Start your Vite dev server with the Moorp canvas at /__moorp/
+  moorp dev [--port <n>]    Start your Vite dev server with the Moorp canvas at /__moorp/ (port 9006 by default)
 
 Options:
   --no-snapshot-cache   (dev) Do not keep frame snapshots in the browser between visits
@@ -49,7 +52,9 @@ async function main(argv: string[]): Promise<number> {
     const port = typeof portFlag === 'string' ? Number(portFlag) : undefined
     if (portFlag !== undefined && (!Number.isInteger(port) || port! < 1 || port! > 65535)) throw new Error('--port needs a number between 1 and 65535')
     const { createServer } = await import('vite')
-    const server = await createServer({ root, plugins: [moorp({ snapshotCache: !args.includes('--no-snapshot-cache') })], server: { port } })
+    // Port 9006 unless --port or the project's vite.config names one (the hook sees both, merged).
+    const defaultPort = { name: 'moorp:default-port', config: (c: { server?: { port?: number } }) => (c.server?.port === undefined ? { server: { port: DEFAULT_PORT } } : undefined) }
+    const server = await createServer({ root, plugins: [moorp({ snapshotCache: !args.includes('--no-snapshot-cache') }), defaultPort], server: { port } })
     await server.listen()
     server.printUrls()
     const base = server.resolvedUrls?.local[0] ?? `http://localhost:${server.config.server.port}/`

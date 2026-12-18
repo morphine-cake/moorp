@@ -12,7 +12,7 @@ pnpm build
 pnpm --filter @moorp/playground dev
 ```
 
-Then open http://localhost:5173/__moorp/. The playground is a small Vue + Vite project with a few components and canvases. For a fuller example (design canvases, mock data and a working prototype), run `pnpm --filter @moorp/example-ledger dev` and open http://localhost:5174/__moorp/.
+Then open http://localhost:5173/__moorp/. The playground is a small Vue + Vite project with a few components and canvases. For a fuller example (design canvases, mock data and a working prototype), run `pnpm --filter @moorp/example-ledger dev` and open http://localhost:9006/__moorp/.
 
 In your own Vue 3 + Vite project, install it and run:
 
