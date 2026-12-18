@@ -60,6 +60,9 @@ const editing = ref<{ kind: 'new'; folder: string; what: 'canvas' | 'folder' } |
 const draft = ref('')
 type InputRef = { $el: HTMLInputElement }
 const input = ref<InputRef[] | InputRef | null>(null)
+// A row being renamed drops the selected look: its field is see-through, and on the brand colour the text was unreadable.
+const renaming = (path: string) => editing.value?.kind === 'rename' && editing.value.path === path
+const renamingFrame = (id: string) => editing.value?.kind === 'frame' && editing.value.id === id
 function focusInput() {
   const el = (Array.isArray(input.value) ? input.value[0] : input.value)?.$el
   el?.focus()
@@ -346,7 +349,7 @@ const dropInto = (row: Row) => target.value?.key === row.key && target.value.whe
         <li
           v-else-if="row.kind === 'canvas'"
           class="group relative flex h-7 cursor-pointer items-center gap-1.5 rounded-lg pr-2 transition-colors select-none"
-          :class="isCurrent(row.path) ? selectedLook : quietLook"
+          :class="isCurrent(row.path) && !renaming(row.path) ? selectedLook : quietLook"
           :style="{ paddingLeft: 6 + row.depth * 14 + 'px' }"
           role="treeitem"
           :aria-selected="isCurrent(row.path)"
@@ -386,7 +389,7 @@ const dropInto = (row: Row) => target.value?.key === row.key && target.value.whe
         <li
           v-else
           class="group flex h-7 cursor-pointer items-center gap-1.5 rounded-lg pr-2 transition-colors select-none"
-          :class="isSelectedFrame(row) ? selectedLook : quietLook"
+          :class="isSelectedFrame(row) && !renamingFrame(row.id) ? selectedLook : quietLook"
           :style="{ paddingLeft: 6 + row.depth * 14 + 6 + 'px' }"
           role="treeitem"
           :aria-selected="isSelectedFrame(row)"
