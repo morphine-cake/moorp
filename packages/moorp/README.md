@@ -7,7 +7,7 @@ For Vue 3 + Vite projects. Three workspaces: Design (a canvas of live components
 ```bash
 npm i -D moorp @moorp/vue
 npx moorp init           # creates .visual-canvas/ with a preview.ts, a sample canvas and the prototyping guide
-npx moorp dev --port 5173  # starts your Vite dev server with the canvas at /__moorp/
+npx moorp dev              # starts your Vite dev server with the canvas at http://localhost:9006/__moorp/
 ```
 
 Import your global CSS in `.visual-canvas/preview.ts`. Prototypes need `vue-router` in your project. Moorp is `0.x`: a minor version may still change file formats.

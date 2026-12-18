@@ -19,7 +19,7 @@
         "@moorp/example-ledger",
         "dev"
       ],
-      "port": 5174
+      "port": 9006
     }
   ]
 }

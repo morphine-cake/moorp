@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "moorp dev --port 5174",
+    "dev": "moorp dev",
     "typecheck": "vue-tsc --noEmit"
   },
   "dependencies": {
