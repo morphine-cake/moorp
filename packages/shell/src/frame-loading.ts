@@ -5,6 +5,8 @@
  *
  * - Frames load nearest-first, a few at a time, so the ones you look at are ready first.
  * - A frame far off screen is unloaded after a short linger, and at most `maxLive` run for the screen at once.
+ *   A frame that does not run shows its picture, which looks the same: a frame is only used once it is selected,
+ *   and the selected frame always runs. So few need to run, and each one that does not saves its memory.
  * - Zoomed far out, a frame shows a snapshot (a picture taken by its preview) instead of running, the way a map
  *   shows tiles. A frame without an up-to-date snapshot loads in the background, gets one, and unloads again.
  *   The switch has two thresholds, so zooming around one of them does not swap frames back and forth.
@@ -18,17 +20,22 @@ export type Status = 'loading' | 'ready'
 
 export const LIMITS = {
   /** Extra room around the viewport, as a fraction of its size, where frames load before they scroll into view. */
-  margin: 1,
+  margin: 0.5,
   /** Zooming out below this, frames that have a snapshot show it instead of running... */
   overviewIn: 0.25,
   /** ...and zooming back in above this, they run again. */
   overviewOut: 0.35,
   /** Live previews at once. */
-  maxLive: 16,
+  maxLive: 8,
   /** Frames loading at the same time for what is on screen... */
   concurrency: 4,
-  /** ...and in the background (snapshots, sizes), only when everything on screen is loaded. */
-  background: 2,
+  /**
+   * ...and in the background (snapshots, sizes), only when everything on screen is loaded: one for each lane
+   * (`LANE_COUNT` in lanes.ts), since the frames of a lane share a thread; more at once was measured and is no faster.
+   * (Three times as many may run there: one that has loaded waits a moment for its picture. So a canvas of up to 18
+   * frames gets its pictures in one go, where a frame that had to wait its turn came some 2.5 s after the others.)
+   */
+  background: 6,
   /** A frame that leaves the screen keeps running this long, so panning back and forth does not reload it. */
   lingerMs: 5000,
 }

@@ -195,12 +195,16 @@ export function createPropReader(root: string) {
   let used = false
   let idle: ReturnType<typeof setTimeout> | undefined
   let nextId = 0
-  const pending = new Map<number, (r: PropsResult) => void>()
+  /** Reads waiting for an answer, and the worker each was sent to: a worker that stops fails only its own. */
+  const pending = new Map<number, { worker: Worker; resolve: (r: PropsResult) => void }>()
 
   const settle = (w: Worker, error: string) => {
     if (worker === w) worker = null
-    for (const resolve of pending.values()) resolve({ error })
-    pending.clear()
+    for (const [id, p] of pending) {
+      if (p.worker !== w) continue
+      pending.delete(id)
+      p.resolve({ error })
+    }
   }
   const start = (): Worker => {
     if (worker) return worker
@@ -208,7 +212,7 @@ export function createPropReader(root: string) {
     const w = new Worker(new URL(`./props-worker.${ext}`, import.meta.url), { workerData: { root }, resourceLimits: { maxOldGenerationSizeMb: MEMORY_MB } })
     w.unref()
     w.on('message', ({ id, result }: { id: number; result: PropsResult }) => {
-      pending.get(id)?.(result)
+      pending.get(id)?.resolve(result)
       pending.delete(id)
       if (!pending.size) w.unref()
     })
@@ -238,7 +242,7 @@ export function createPropReader(root: string) {
       const id = nextId++
       w.ref()
       return new Promise((resolve) => {
-        pending.set(id, resolve)
+        pending.set(id, { worker: w, resolve })
         w.postMessage({ type: 'read', id, file: abs, exportName })
       })
     },

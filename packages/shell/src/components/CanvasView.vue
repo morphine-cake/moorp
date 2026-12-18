@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from 'vue'
-import { Maximize, MessageSquarePlus, Plus, Redo2, Undo2 } from 'lucide-vue-next'
+import { computed, defineComponent, onMounted, onUnmounted, ref, watch } from 'vue'
+import { Activity, Maximize, MessageSquarePlus, Plus, Redo2, Undo2 } from 'lucide-vue-next'
 import { fitFrames, redo, runAction, state, undo } from '../store'
 import Button from '@/components/ui/Button.vue'
 import Separator from '@/components/ui/Separator.vue'
@@ -8,15 +8,16 @@ import Tooltip from '@/components/ui/Tooltip.vue'
 import FrameBox from './FrameBox.vue'
 import FramePicker from './FramePicker.vue'
 import { startScheduler } from '../previews'
+import { TITLES_MIN_ZOOM, attachCamera, clampZoom, motion, setView, toCanvas } from '../camera'
+import { attention, pointerForgotten, pointerLeft, pointerMoved, pointerRested, setKeepRunning } from '../rest'
 
-const MIN_ZOOM = 0.02
-/** Frame titles keep their size down to this zoom, then shrink with the frames (so they do not overlap)... */
-const TITLES_FULL_ZOOM = 0.5
-/** ...and below this zoom they are too small to read and are hidden. */
-const TITLES_MIN_ZOOM = 0.12
-const titleScale = computed(() => Math.min(1, state.view.s / TITLES_FULL_ZOOM))
 const host = ref<HTMLElement | null>(null)
+const world = ref<HTMLElement | null>(null)
 const frames = computed(() => state.canvas?.frames ?? [])
+// Read through computed values and a component of its own, so this component does not render again at every step of
+// a zoom (the view is drawn by the camera, not by a binding here).
+const noTitles = computed(() => state.view.s < TITLES_MIN_ZOOM)
+const ZoomPercent = defineComponent({ setup: () => () => `${Math.round(state.view.s * 100)}%` })
 
 /** Pixel-equivalent wheel delta, clamped so one mouse-wheel notch is a modest step (~1.35x) and pinch stays smooth. */
 function wheelDelta(deltaY: number, deltaMode = 0) {
@@ -26,37 +27,28 @@ function wheelDelta(deltaY: number, deltaMode = 0) {
 
 // ---- wheel gestures: batched to one view update per screen frame ------------------------------
 // A trackpad sends 100+ wheel events a second. Each one only adds to `pending`; the view changes once per
-// animation frame. While a gesture runs, `moving` promotes the world to its own layer (will-change) and
-// makes iframes ignore the pointer, so the gesture keeps panning when the pointer passes over a frame.
+// animation frame, and the camera draws it (camera.ts).
 
 const pending = { dx: 0, dy: 0, zoom: 1, cx: 0, cy: 0 }
 let raf = 0
-const moving = ref(false)
-let idle: ReturnType<typeof setTimeout> | undefined
 
 function schedule() {
-  moving.value = true
-  clearTimeout(idle)
-  // After the gesture, drop will-change so the zoomed content is drawn sharp again.
-  idle = setTimeout(() => (moving.value = false), 160)
   if (!raf) raf = requestAnimationFrame(flush)
 }
 
 function flush() {
   raf = 0
-  const v = state.view
-  let { tx, ty, s } = v
+  let { tx, ty, s } = state.view
   tx += pending.dx
   ty += pending.dy
   if (pending.zoom !== 1) {
-    const next = Math.min(4, Math.max(MIN_ZOOM, s * pending.zoom))
+    const next = clampZoom(s * pending.zoom)
     tx = pending.cx - ((pending.cx - tx) * next) / s
     ty = pending.cy - ((pending.cy - ty) * next) / s
     s = next
   }
   Object.assign(pending, { dx: 0, dy: 0, zoom: 1 })
-  // One reactive write per frame.
-  if (tx !== v.tx || ty !== v.ty || s !== v.s) Object.assign(v, { tx, ty, s })
+  setView(tx, ty, s)
 }
 
 function panBy(dx: number, dy: number) {
@@ -75,17 +67,12 @@ function zoomAt(cx: number, cy: number, deltaY: number, deltaMode = 0) {
 /** Pixels per wheel unit: lines and pages become pixels (Firefox mouse wheels report lines). */
 const unit = (mode: number) => (mode === 1 ? 16 : mode === 2 ? 100 : 1)
 
-/** Screen coordinates relative to the canvas area. */
-function local(clientX: number, clientY: number) {
-  const r = host.value!.getBoundingClientRect()
-  return { x: clientX - r.left, y: clientY - r.top }
-}
-
-// Wheel on the canvas: ctrl/pinch zooms, otherwise pans. Over a frame, the preview forwards it (see FrameBox).
+// Wheel on the canvas: ctrl/pinch zooms, otherwise pans. Only the selected frame's preview takes the wheel itself,
+// and forwards what it does not scroll with (see FrameBox).
 function onWheel(e: WheelEvent) {
   e.preventDefault()
   if (e.ctrlKey || e.metaKey) {
-    const p = local(e.clientX, e.clientY)
+    const p = toCanvas(e.clientX, e.clientY)
     zoomAt(p.x, p.y, e.deltaY, e.deltaMode)
   } else {
     // Shift + mouse wheel scrolls sideways, as in Figma.
@@ -118,9 +105,9 @@ function onPointerDown(e: PointerEvent) {
   el.addEventListener('pointerup', up)
 }
 
-/** Pinch / ctrl+wheel forwarded from inside an iframe, already converted to canvas-area coordinates by the frame. */
+/** Pinch / ctrl+wheel forwarded from inside the selected frame's preview, in viewport coordinates. */
 function onFrameZoom(clientX: number, clientY: number, deltaY: number) {
-  const p = local(clientX, clientY)
+  const p = toCanvas(clientX, clientY)
   zoomAt(p.x, p.y, deltaY)
 }
 /** A wheel over a frame that the frame did not use: pan. */
@@ -129,9 +116,32 @@ function onFramePan(dx: number, dy: number, mode: number) {
   panBy(dx * k, dy * k)
 }
 
+/** A browser without `overflow: clip` scrolled the canvas (see `.host` in canvas.css): back at once. */
+function unscroll() {
+  const el = host.value
+  if (el && (el.scrollLeft || el.scrollTop)) el.scrollTo(0, 0)
+}
+
+// Which frame the pointer is on (rest.ts): that one runs, like the selected one. When the view comes to rest something
+// else is under a pointer that has not moved.
+const stopPointer = [
+  watch(
+    () => motion.moving,
+    (moving) => !moving && pointerRested(),
+  ),
+  watch(() => state.current, pointerForgotten),
+]
+
+// Another window or app is in front: the pointer is not on anything here any more, though it has not moved (a
+// keyboard switch) and the canvas would never hear that it left. (Not when the focus only went into a preview.)
+const onBlur = () => setTimeout(() => !document.hasFocus() && pointerLeft())
+
 let observer: ResizeObserver | undefined
 let stopScheduler: (() => void) | undefined
+let stopCamera: (() => void) | undefined
 onMounted(() => {
+  window.addEventListener('blur', onBlur)
+  stopCamera = attachCamera(host.value!, world.value!)
   // Which frames run their preview: the ones on screen, nearest first (see frame-loading.ts).
   stopScheduler = startScheduler()
   observer = new ResizeObserver(([entry]) => {
@@ -141,18 +151,19 @@ onMounted(() => {
 })
 onUnmounted(() => {
   stopScheduler?.()
+  stopCamera?.()
   observer?.disconnect()
   cancelAnimationFrame(raf)
-  clearTimeout(idle)
+  window.removeEventListener('blur', onBlur)
+  for (const stop of stopPointer) stop()
+  pointerForgotten()
 })
 </script>
 
 <template>
-  <div ref="host" class="host" :class="{ dragging: state.dragging, panning: state.spaceDown, moving, annotating: state.annotating, 'no-titles': state.view.s < TITLES_MIN_ZOOM }" @wheel="onWheel" @pointerdown="onPointerDown">
-    <div
-      class="world"
-      :style="{ transform: `translate(${state.view.tx}px, ${state.view.ty}px) scale(${state.view.s})`, '--s': state.view.s, '--k': titleScale }"
-    >
+  <div ref="host" class="host" :class="{ dragging: state.dragging, panning: state.spaceDown, moving: motion.moving, annotating: state.annotating, 'no-titles': noTitles }" @wheel="onWheel" @pointerdown="onPointerDown" @pointermove.passive="pointerMoved" @pointerover.passive="pointerMoved" @pointerleave="pointerLeft" @scroll="unscroll">
+    <!-- Its transform and the zoom it is sized for (`--s`, `--k`) are written by the camera, not bound here. -->
+    <div ref="world" class="world">
       <FrameBox v-for="f in frames" :key="f.id" :frame="f" @zoom="onFrameZoom" @pan="onFramePan" />
     </div>
 
@@ -190,7 +201,19 @@ onUnmounted(() => {
         <Button variant="ghost" size="icon-sm" aria-label="Zoom to fit all frames" @click="fitFrames()"><Maximize /></Button>
       </Tooltip>
       <Tooltip text="Zoom to 100%" shortcut="⇧0" side="top">
-        <Button variant="ghost" size="sm" class="zoom w-14 tabular-nums" aria-label="Zoom level" @click="runAction({ type: 'zoom100' })">{{ Math.round(state.view.s * 100) }}%</Button>
+        <Button variant="ghost" size="sm" class="zoom w-14 tabular-nums" aria-label="Zoom level" @click="runAction({ type: 'zoom100' })"><ZoomPercent /></Button>
+      </Tooltip>
+      <Separator orientation="vertical" class="mx-1 h-5" />
+      <!-- Off (as it starts): the animations of a frame nobody uses are paused (rest.ts). -->
+      <Tooltip :text="attention.keepRunning ? 'Animations run in every frame. Click to pause them in frames you are not using' : 'Animations pause in frames you are not using. Click to keep them running'" side="top">
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-label="Keep animations running in every frame"
+          :aria-pressed="attention.keepRunning"
+          :class="attention.keepRunning ? 'bg-[var(--nav-item-bg-selected)] text-[var(--brand-fg)] hover:bg-[var(--nav-item-bg-selected)] hover:text-[var(--brand-fg)]' : ''"
+          @click="setKeepRunning(!attention.keepRunning)"
+        ><Activity /></Button>
       </Tooltip>
     </div>
 

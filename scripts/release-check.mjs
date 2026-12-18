@@ -4,6 +4,7 @@
 // project and run `moorp init` and `moorp dev`. Publish with `pnpm release:publish` afterwards.
 import { spawn, spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import http from 'node:http'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -117,8 +118,24 @@ async function smokeTest({ label, deps }) {
     check(Array.isArray(list.canvases) && list.canvases.includes('Welcome'), 'canvas API lists the sample canvas')
     const preview = await fetch(`${base}/preview.html`).then((r) => r.text(), () => '')
     check(preview.includes('virtual:moorp-preview'), 'preview document is served')
+    // Asked for under a name the server does not go by (what a page sends once it has pointed its own name at this
+    // computer): refused, the API and the pages alike. A lane's name is one of the server's.
+    const statusAs = (host, route) =>
+      new Promise((resolve) => {
+        const req = http.request({ hostname: 'localhost', port, path: `/__moorp${route}`, headers: { Host: host } }, (res) => (res.resume(), resolve(res.statusCode)))
+        req.on('error', () => resolve(0))
+        req.end()
+      })
+    const refused = (await statusAs(`evil.example:${port}`, '/api/canvases')) === 403 && (await statusAs(`evil.example:${port}`, '/preview.html')) === 403 && (await statusAs(`evil.example:${port}`, '/')) === 403
+    check(refused && (await statusAs(`lane-0.localhost:${port}`, '/api/canvases')) === 200, 'a request for another host name is refused')
     const virt = await fetch(`http://localhost:${port}/@id/__x00__virtual:moorp-preview`).then((r) => r.text(), () => '')
     check(virt.includes('startPreview') && !virt.includes('Failed to resolve'), 'preview entry resolves @moorp/vue')
+    // What a frame's snapshot was taken from (frame-deps.ts): both requests work with this Vite.
+    const post = (route, body) => fetch(`${base}${route}`, { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: `http://localhost:${port}` }, body: JSON.stringify(body) }).then((r) => r.json(), () => ({}))
+    const taken = await post('/api/frame-deps', { deps: [['/.visual-canvas/preview.ts', Date.now()]], now: Date.now() })
+    check(taken.current === true && /^[0-9a-f]{32}$/.test(taken.hash ?? '') && !!taken.files?.includes('.visual-canvas/preview.ts'), 'frame-deps maps what a preview fetched to files and a fingerprint')
+    const again = await post('/api/frame-hashes', { files: taken.files ?? [], frames: { a: (taken.files ?? []).map((_, i) => i) } })
+    check(!!taken.hash && again.hashes?.a === taken.hash, 'frame-hashes gives the same fingerprint for the same files')
   }
   try {
     process.kill(-dev.pid)

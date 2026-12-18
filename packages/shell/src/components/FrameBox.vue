@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
-import { PROTOCOL, isProtocolMessage, type Frame } from '@moorp/core'
+import { computed, h, nextTick, onMounted, onUnmounted, ref, watch, type FunctionalComponent, type VNode } from 'vue'
+import { PROTOCOL, isProtocolMessage, type Frame, type SnapshotImage } from '@moorp/core'
 import { api, checkFrame } from '../api'
 import { beginGesture, closeNote, commit, copyFrame, duplicateInPlace, openFrameInTab, openFrameSource, patchFrame, removeFrame, runAction, state } from '../store'
 import { matchShortcut } from '../shortcuts.ts'
@@ -10,12 +10,18 @@ import Input from '@/components/ui/Input.vue'
 import Tooltip from '@/components/ui/Tooltip.vue'
 import FrameNotes from './FrameNotes.vue'
 import { frameOrigin } from '../lanes'
-import { MEASURE_SIZE, canSnapshot, contentKey, frameSize, markLoading, markReady, previews, reloadKeyOf, setMeasured, setSnapshot, snapshotFailed } from '../previews'
+import { MEASURE_SIZE, canSnapshot, contentKey, frameSize, markLoading, markReady, pictureScale, previews, reloadKeyOf, setMeasured, setSnapshot, snapshotFailed } from '../previews'
+import { forwarded, motion, rest } from '../camera'
+import { REST_MS, attention } from '../rest'
 
 const props = defineProps<{ frame: Frame }>()
 const emit = defineEmits<{ zoom: [clientX: number, clientY: number, deltaY: number]; pan: [deltaX: number, deltaY: number, deltaMode: number] }>()
 
 const iframe = ref<HTMLIFrameElement | null>(null)
+/** To the frame's preview (Moorp's own previews only: a page embedded by URL does not speak the protocol). */
+function send(message: Record<string, unknown> & { type: string }) {
+  if (showsFile.value) iframe.value?.contentWindow?.postMessage({ protocol: PROTOCOL, frameId: props.frame.id, ...message }, '*')
+}
 
 // Header bar colours: a soft grey in light mode, black in dark mode.
 const barButton = 'text-neutral-500 hover:bg-black/5 hover:text-neutral-900 dark:text-neutral-300 dark:hover:bg-white/10 dark:hover:text-white'
@@ -40,12 +46,15 @@ const hugH = computed(() => isDesign.value && !blank.value && props.frame.height
 const size = computed(() => frameSize(props.frame))
 const width = computed(() => size.value.w)
 const height = computed(() => size.value.h)
-/** A hug frame measuring its content runs out of sight, in a large viewport; the frame shows a placeholder meanwhile. */
+/** A hug frame measuring its content runs unseen, in a large viewport; the frame shows a placeholder meanwhile. */
 const measuring = computed(() => size.value.measuring)
+// Unseen through `opacity`, not `visibility: hidden`: a browser does not run the rendering steps of a hidden frame
+// from another origin (as the lanes are), and reporting a size is one of them. Hidden, a hug frame was never
+// measured: it stayed "Loading…" at the placeholder's size.
 const iframeStyle = computed<Record<string, string>>(() => ({
   background: isUrl.value ? '#fff' : 'transparent',
   ...(measuring.value
-    ? { position: 'absolute', left: '0', top: '0', visibility: 'hidden', width: (hugW.value ? MEASURE_SIZE : width.value) + 'px', height: (hugH.value ? MEASURE_SIZE : height.value) + 'px' }
+    ? { position: 'absolute', left: '0', top: '0', opacity: '0', pointerEvents: 'none', width: (hugW.value ? MEASURE_SIZE : width.value) + 'px', height: (hugH.value ? MEASURE_SIZE : height.value) + 'px' }
     : {}),
 }))
 
@@ -60,52 +69,143 @@ const ready = computed(() => previews.live[props.frame.id] === 'ready')
 const snapshot = computed(() => (showsFile.value ? previews.snapshots[props.frame.id] : undefined))
 /**
  * The live preview has drawn its content: it says so once its data, fonts and late parts have settled (or, for a
- * preview that does not, a moment after it is ready). Until then the snapshot stays on top, then fades out, so
- * switching from the picture to the running frame does not flash.
+ * preview that does not, a moment after it is ready).
  */
 const settled = ref(false)
-const fading = ref(false)
-const zoomCover = ref(false)
+/**
+ * The running preview shows, instead of the frame's picture. Only a frame that has settled, and only while the view
+ * rests: while the view moves every frame shows its picture (see camera.ts), and when it rests again the preview is
+ * uncovered once it has drawn itself where it now is. The picture fades out over it, so the switch does not flash.
+ */
+const revealed = ref(false)
 let settleTimer: ReturnType<typeof setTimeout> | undefined
-let fadeTimer: ReturnType<typeof setTimeout> | undefined
+let paintTimer: ReturnType<typeof setTimeout> | undefined
+/** The last `paint` asked for; an answer to an older one is ignored. */
+let paintToken = 0
+
+function conceal() {
+  paintToken++
+  clearTimeout(paintTimer)
+  revealed.value = false
+}
+/** The preview can show: it runs, has drawn its content, is not being measured, and the view rests. */
+const showable = () => live.value && settled.value && !measuring.value && !motion.moving
+function uncover() {
+  clearTimeout(paintTimer)
+  if (!showable()) return
+  revealed.value = true
+  sharpen()
+}
+/** The view came to rest: show the preview again once it has drawn at its new place and scale. */
+function reveal() {
+  if (revealed.value || !showable()) return
+  if (!snapshot.value) return uncover()
+  const token = ++paintToken
+  send({ type: 'paint', token })
+  clearTimeout(paintTimer)
+  // A preview that does not answer (an older adapter) shows a moment later.
+  paintTimer = setTimeout(() => token === paintToken && uncover(), 300)
+}
 function becameSettled() {
   clearTimeout(settleTimer)
   if (settled.value) return
   settled.value = true
-  if (snapshot.value) {
-    fading.value = true
-    clearTimeout(fadeTimer)
-    fadeTimer = setTimeout(() => (fading.value = false), 180)
-  }
+  // It has just drawn: that is what it reports.
+  uncover()
 }
 watch(live, (l) => {
   if (l) return
   settled.value = false
-  fading.value = false
-  zoomCover.value = false
+  conceal()
+  // (No preview: nothing rests.)
+  clearTimeout(restTimer)
+  restTimer = undefined
+  resting.value = false
 })
-
-// While the zoom changes, a running frame in its own process is blank until it has drawn at the new scale (see
-// `previews.zooming`): its snapshot covers it, and fades out once the zoom has stopped.
+// A hug frame shows once it has its size (until then its preview is in the large viewport it is measured in).
+watch(measuring, (m) => (m ? conceal() : reveal()))
 watch(
-  () => previews.zooming,
-  (zooming) => {
-    clearTimeout(fadeTimer)
-    if (zooming) {
-      fading.value = false
-      zoomCover.value = live.value && settled.value && !!snapshot.value
-    } else if (zoomCover.value) {
-      fading.value = true
-      fadeTimer = setTimeout(() => {
-        fading.value = false
-        zoomCover.value = false
-      }, 180)
-    }
+  () => motion.moving,
+  (moving) => {
+    // A frame with no picture to stand in for it keeps showing while the view moves.
+    if (!moving) reveal()
+    else if (snapshot.value) conceal()
   },
 )
 
-/** The snapshot covers the frame while it does not run, while it loads and settles, and while the zoom changes. */
-const showSnapshot = computed(() => !!snapshot.value && (!live.value || !settled.value || fading.value || zoomCover.value))
+// ---- at rest (rest.ts): nothing moves by itself in a frame nobody uses ---------------------------------------------
+
+/** Somebody uses the frame: it is selected or under the pointer (or the user keeps every frame running). */
+const used = computed(() => selected.value || attention.over === props.frame.id || attention.keepRunning)
+/** The preview has been told to rest: it holds its animations where they are. */
+const resting = ref(false)
+let restTimer: ReturnType<typeof setTimeout> | undefined
+/** Left alone from now on, the frame comes to rest in a while. (Not a page of another site: it is not told anything.) */
+function restSoon() {
+  clearTimeout(restTimer)
+  restTimer = undefined
+  if (used.value || resting.value || !ready.value || isUrl.value) return
+  restTimer = setTimeout(() => {
+    restTimer = undefined
+    if (used.value || !ready.value) return
+    resting.value = true
+    send({ type: 'rest', resting: true })
+  }, REST_MS)
+}
+/** Used again, or it has something new to show: it runs. */
+function stir() {
+  clearTimeout(restTimer)
+  restTimer = undefined
+  if (!resting.value) return
+  resting.value = false
+  send({ type: 'rest', resting: false })
+}
+watch(used, (u) => (u ? stir() : restSoon()))
+
+/** False for a preview whose pictures do not say how sharp they are (an older adapter): it only takes the small one. */
+let sharpens = true
+/**
+ * An image the frame's picture could not hold (another site's, which may be shown but not copied), drawn over the
+ * picture where the frame showed it, inside the boxes that cut it off there. The browser loads it from the same
+ * address the frame did.
+ */
+const Over: FunctionalComponent<{ image: SnapshotImage }> = ({ image: o }) => {
+  const box = (i: number, x: number, y: number): VNode => {
+    const c = o.clips?.[i]
+    if (!c) {
+      return h('img', {
+        class: 'over',
+        src: o.src,
+        alt: '',
+        draggable: false,
+        // Only when its frame comes near the screen: a canvas can hold hundreds.
+        loading: 'lazy',
+        decoding: 'async',
+        // One that does not load here (a site that only serves its own pages) shows nothing, not a broken image.
+        onError: (e: Event) => ((e.target as HTMLElement).style.visibility = 'hidden'),
+        style: { left: `${o.x - x}px`, top: `${o.y - y}px`, width: `${o.width}px`, height: `${o.height}px`, objectFit: o.fit, objectPosition: o.position, borderRadius: o.radius, opacity: o.opacity },
+      })
+    }
+    return h('div', { class: 'over-clip', style: { left: `${c.x - x}px`, top: `${c.y - y}px`, width: `${c.width}px`, height: `${c.height}px`, borderRadius: c.radius } }, [box(i + 1, c.x, c.y)])
+  }
+  return box(0, 0, 0)
+}
+Over.props = ['image']
+
+/** What was last asked of the preview (content and scale), so that it is not asked the same again. */
+let askedSharper = ''
+/** Looked at closer than its picture was taken for: take a sharper one, so it stands in for the frame unnoticed. */
+function sharpen() {
+  const s = snapshot.value
+  if (!sharpens || !s || !canSnapshot(props.frame) || s.key !== contentKey(props.frame)) return
+  const scale = pictureScale(width.value, height.value)
+  if (scale <= s.scale * 1.05) return
+  // Once: a preview that cannot take it that sharp must not be asked again every time the view comes to rest.
+  const ask = `${s.key}@${scale}`
+  if (ask === askedSharper) return
+  askedSharper = ask
+  send({ type: 'take-snapshot', scale })
+}
 
 // From a lane (lanes.ts): the preview runs in a process of its own, off the canvas's main thread.
 const src = computed(() => (isUrl.value ? props.frame.url! : `${frameOrigin(props.frame.id)}/__moorp/preview.html`))
@@ -119,36 +219,42 @@ onUnmounted(() => {
   clearTimeout(readyTimer)
   clearTimeout(snapshotTimer)
   clearTimeout(settleTimer)
-  clearTimeout(fadeTimer)
+  clearTimeout(paintTimer)
+  clearTimeout(restTimer)
 })
 
+/** The preview has mounted its component (it said `ready`) since its page loaded. */
+let mounted = false
+
 function onLoad() {
+  mounted = false
   settled.value = false
-  fading.value = false
+  conceal()
   markLoading(props.frame.id)
   clearTimeout(readyTimer)
   readyTimer = setTimeout(() => markReady(props.frame.id), 20_000)
-  init()
+  if (isUrl.value) {
+    // A page embedded by URL does not speak the protocol: loaded is all it can say.
+    becameReady()
+    becameSettled()
+  } else init()
 }
 
 function init() {
   const f = props.frame
   if (!f.source) return
-  iframe.value?.contentWindow?.postMessage(
-    {
-      protocol: PROTOCOL,
-      type: 'init',
-      frameId: f.id,
-      source: plain(f.source),
-      scenario: f.scenario,
-      hug: hugW.value || hugH.value,
-      presentation: plain(f.presentation),
-      props: plain(f.props),
-      page: !isDesign.value,
-      ...(canSnapshot(f) ? { snapshotKey: contentKey(f) } : {}),
-    },
-    '*',
-  )
+  send({
+    type: 'init',
+    source: plain(f.source),
+    scenario: f.scenario,
+    hug: hugW.value || hugH.value,
+    hugWidth: hugW.value,
+    presentation: plain(f.presentation),
+    props: plain(f.props),
+    page: !isDesign.value,
+    // At least as sharp as the picture it replaces.
+    ...(canSnapshot(f) ? { snapshotKey: contentKey(f), snapshotScale: Math.max(pictureScale(width.value, height.value), snapshot.value?.scale ?? 0) } : {}),
+  })
   sendActive()
 }
 
@@ -164,17 +270,17 @@ function becameReady() {
   }, 20_000)
 }
 
-// Project code changed: a running frame updates itself (hot update) and takes a new snapshot.
+// The code this frame shows changed: it updates itself (hot update) and takes a new snapshot.
 watch(
-  () => previews.codeVersion,
+  () => previews.retake[props.frame.id],
   () => {
-    if (ready.value && showsFile.value) iframe.value?.contentWindow?.postMessage({ protocol: PROTOCOL, type: 'take-snapshot', frameId: props.frame.id }, '*')
+    if (ready.value) send({ type: 'take-snapshot' })
   },
 )
 
 /** Only the selected frame scrolls its content; the others hand the wheel to the canvas. */
 function sendActive() {
-  if (showsFile.value) iframe.value?.contentWindow?.postMessage({ protocol: PROTOCOL, type: 'active', frameId: props.frame.id, active: selected.value }, '*')
+  send({ type: 'active', active: selected.value })
 }
 watch(selected, sendActive)
 
@@ -182,12 +288,7 @@ watch(selected, sendActive)
 watch(
   () => [props.frame.presentation, props.frame.props],
   () => {
-    if (showsFile.value) {
-      iframe.value?.contentWindow?.postMessage(
-        { protocol: PROTOCOL, type: 'update', frameId: props.frame.id, presentation: plain(props.frame.presentation), props: plain(props.frame.props), snapshotKey: contentKey(props.frame) },
-        '*',
-      )
-    }
+    send({ type: 'update', presentation: plain(props.frame.presentation), props: plain(props.frame.props), snapshotKey: contentKey(props.frame) })
   },
   { deep: true },
 )
@@ -213,23 +314,45 @@ function onMessage(e: MessageEvent) {
   if (e.source !== iframe.value?.contentWindow || !isProtocolMessage(e.data)) return
   const m = e.data
   if (m.type === 'size') {
-    if (hugW.value || hugH.value) setMeasured(props.frame, Math.ceil(m.width), Math.ceil(m.height))
+    // Not 0 × 0 (nothing drawn yet): the frame would vanish, and its content would lay out in no room.
+    if ((hugW.value || hugH.value) && (m.width >= 1 || m.height >= 1)) setMeasured(props.frame, Math.max(1, Math.ceil(m.width)), Math.max(1, Math.ceil(m.height)))
   } else if (m.type === 'error') {
     previewError.value = m.message
     becameReady()
     becameSettled()
   } else if (m.type === 'ready') {
+    mounted = true
     previewError.value = ''
     becameReady()
+    // A preview that has just started runs.
+    resting.value = false
+    restSoon()
   } else if (m.type === 'settled') {
     becameSettled()
+  } else if (m.type === 'hmr') {
+    // Its code changed: at rest, it runs for a while again, so that what changed is seen as it moves.
+    stir()
+    restSoon()
   } else if (m.type === 'snapshot') {
+    // From a preview that has not mounted its component yet, it is a picture of an empty page (a preview up to 0.5.1
+    // takes one when something asks for it while the component is still being loaded). Kept, the frame would count as
+    // pictured, and one that runs only for its picture would stop before it had anything to show.
+    if (!mounted) return
     clearTimeout(snapshotTimer)
-    if (m.image) setSnapshot(props.frame, m.image, m.key, m.width, m.height)
+    sharpens = m.scale !== undefined
+    if (m.image) setSnapshot(props.frame, { ...m, image: m.image })
     else snapshotFailed(props.frame)
-  }
-  else if (m.type === 'pan') emit('pan', m.deltaX, m.deltaY, m.deltaMode)
-  else if (m.type === 'focus' && !state.dragging) {
+  } else if (m.type === 'painted') {
+    if (m.token === paintToken) uncover()
+  } else if (m.type === 'pan') {
+    standIn()
+    emit('pan', m.deltaX, m.deltaY, m.deltaMode)
+  } else if (m.type === 'press') {
+    // A press that reached the preview while it stood in for the pointer (below): it was aimed at what is on screen there.
+    const p = toViewport(m.clientX, m.clientY)
+    rest()
+    pressAt(p.x, p.y)
+  } else if (m.type === 'focus' && !state.dragging) {
     // A press inside a preview is outside any open note.
     closeNote()
     state.selected = props.frame.id
@@ -242,10 +365,41 @@ function onMessage(e: MessageEvent) {
     // Space pressed while a component had focus: the hand tool still works.
     state.spaceDown = m.down
   } else if (m.type === 'zoom') {
-    // Iframe coordinates -> screen coordinates: offset by the iframe's rect plus the canvas scale.
-    const r = iframe.value!.getBoundingClientRect()
-    emit('zoom', r.left + m.clientX * state.view.s, r.top + m.clientY * state.view.s, m.deltaY)
+    const p = toViewport(m.clientX, m.clientY)
+    standIn()
+    emit('zoom', p.x, p.y, m.deltaY)
   }
+}
+
+/** A point in the preview's own pixels, in the shell's viewport: offset by the iframe's place and scale on screen. */
+function toViewport(x: number, y: number): { x: number; y: number } {
+  const el = iframe.value!
+  const r = el.getBoundingClientRect()
+  const scale = el.offsetWidth ? r.width / el.offsetWidth : state.view.s
+  return { x: r.left + x * scale, y: r.top + y * scale }
+}
+
+/**
+ * This frame's preview forwards a canvas gesture (it is the selected frame, which takes the wheel itself). The
+ * browser sends the rest of the gesture there too, but only while the preview is under the pointer. So, covered by
+ * its picture, it stays where it is on screen until the view rests (camera.ts), and is told that presses reaching it
+ * meanwhile are not for the component.
+ */
+function standIn() {
+  const el = iframe.value
+  if (!el || !snapshot.value || measuring.value) return
+  if (forwarded(props.frame.id, el, () => send({ type: 'gesture', active: false }))) send({ type: 'gesture', active: true })
+}
+
+/** A press at a point of the shell's viewport that no element received: select the frame there, or nothing. */
+function pressAt(x: number, y: number) {
+  if (state.dragging || state.spaceDown) return
+  const el = document.elementFromPoint(x, y)
+  const frame = el?.closest<HTMLElement>('.frame')
+  if (frame && el!.closest('.body')) {
+    closeNote()
+    state.selected = frame.dataset.id ?? null
+  } else if (el?.classList.contains('host') || el?.classList.contains('world')) state.selected = null
 }
 onMounted(() => window.addEventListener('message', onMessage))
 onUnmounted(() => window.removeEventListener('message', onMessage))
@@ -318,8 +472,13 @@ function startResize(e: PointerEvent, axis: 'x' | 'y' | 'xy') {
   })
 }
 
-function selectFromCover() {
+/**
+ * A press on the frame's content selects the frame. Only the selected frame's preview takes the pointer itself (see
+ * canvas.css), so the first press on a frame never reaches the component: as in a design tool, it selects.
+ */
+function press(e: PointerEvent) {
   if (state.dragging || state.spaceDown) return
+  if ((e.target as HTMLElement).closest('.note, .handle, .catcher')) return
   closeNote()
   state.selected = props.frame.id
 }
@@ -355,7 +514,7 @@ function finishRename(apply: boolean) {
 </script>
 
 <template>
-  <div class="frame" :data-id="frame.id" :class="{ selected }" :style="{ left: frame.x + 'px', top: frame.y + 'px', width: width + 'px' }">
+  <div class="frame" :data-id="frame.id" :class="{ selected, live, revealed, resting, pictured: !!snapshot }" :style="{ left: frame.x + 'px', top: frame.y + 'px', width: width + 'px' }">
     <!-- Framer-style header, as wide as the frame: soft grey in light mode, black in dark mode. Just the name (then the id and the size
          when there is room) on the left, the actions on the right. As the frame gets smaller on screen the size, the id and then the
          actions drop out, leaving only the name; every action is also in the frame's details (properties panel). -->
@@ -398,7 +557,7 @@ function finishRename(apply: boolean) {
       </span>
     </div>
 
-    <div class="body" :style="{ width: width + 'px', height: height + 'px' }">
+    <div class="body" :style="{ width: width + 'px', height: height + 'px' }" @pointerdown="press">
       <iframe
         v-if="live"
         :key="reloadKey"
@@ -408,15 +567,15 @@ function finishRename(apply: boolean) {
         :style="iframeStyle"
         @load="onLoad"
       />
-      <!-- Not running (zoomed out, off screen) or still loading: its last picture, or a placeholder. A press selects
-           the frame, which makes it run. -->
-      <div v-if="showSnapshot" class="snapshot" :class="{ fading }" @pointerdown="selectFromCover">
-        <img :src="snapshot!.url" alt="" draggable="false" :style="{ width: snapshot!.width + 'px', height: snapshot!.height + 'px' }" />
+      <!-- The frame's last picture. It is all there is of a frame that does not run (zoomed out, off screen), and it
+           covers one that runs while it loads and while the view moves (canvas.css). -->
+      <div v-if="snapshot" class="snapshot">
+        <img :src="snapshot.url" alt="" draggable="false" :style="{ width: snapshot.width + 'px', height: snapshot.height + 'px' }" />
+        <!-- Keyed by what it shows and where: one that failed to load stays hidden, and another image in its place does not. -->
+        <Over v-for="(image, i) in snapshot.images" :key="`${i} ${image.src} ${image.x},${image.y}`" :image="image" />
       </div>
-      <div v-else-if="!blank && (!live || measuring)" class="overlay muted cover" @pointerdown="selectFromCover">Loading…</div>
-      <!-- Page frames run other pages we cannot script: until selected, a shield takes the wheel (the canvas pans)
-           and the first click (which selects the frame). -->
-      <div v-if="isUrl && !selected && !blocked" class="shield" @pointerdown="state.selected = frame.id" />
+      <!-- No picture yet: a placeholder until it runs (and, while the view moves, until it has drawn). -->
+      <div v-else-if="!blank && (!live || measuring || !settled)" class="overlay muted cover" :class="{ waiting: live && !measuring }">Loading…</div>
       <div v-if="blank" class="overlay muted">Choose a .vue file in the properties panel.</div>
       <div v-if="blocked" class="overlay error">{{ blocked }}</div>
       <div v-else-if="previewError" class="overlay error">{{ previewError }}</div>

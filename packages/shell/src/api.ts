@@ -53,6 +53,13 @@ export const api = {
   removePrototype: (name: string) => request<{ ok: true }>('/prototype' + q(name), { method: 'DELETE' }),
   renamePrototype: (from: string, to: string) => request<{ ok: true }>('/prototype/rename', json('POST', { from, to })),
   openSource: (file: string) => request<{ opened: string }>('/open-source', json('POST', { file })),
+  /**
+   * The files behind what a frame's preview had fetched (URL paths and fetch times), their fingerprint now, and
+   * whether the preview had the latest of each. `now`: this browser's clock, which the fetch times are by.
+   */
+  frameDeps: (deps: [string, number][]) => request<{ files: string[]; hash: string; current: boolean }>('/frame-deps', json('POST', { deps, now: Date.now() })),
+  /** The fingerprint now of each frame's files (`frames`: frame id to positions in `files`). */
+  frameHashes: (files: string[], frames: Record<string, number[]>) => request<{ hashes: Record<string, string> }>('/frame-hashes', json('POST', { files, frames })).then((r) => r.hashes),
 }
 
 const checks = new Map<string, Promise<FrameCheck>>()

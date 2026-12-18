@@ -107,3 +107,18 @@ test('global types from the project\'s declaration files resolve, without loadin
   assert.deepEqual(r.props.map((p) => [p.name, p.kind, (p as { options?: unknown }).options]), [['size', 'select', ['sm', 'lg']]])
   reader.close()
 })
+
+test('a read sent right after the reader was stopped is answered by the new worker', async () => {
+  const root = project()
+  writeFileSync(path.join(root, 'src/Chip.vue'), '<script setup lang="ts">\ndefineProps<{ label?: string }>()\n</script>\n<template><span /></template>\n')
+  const reader = createPropReader(root)
+  // A read is on its way, the reader is stopped (it had been idle, or the dev server restarts), and the next read
+  // comes at once: the first worker has not ended yet, and its end must not take the second one's read with it.
+  const first = reader.read('src/Chip.vue')
+  reader.close()
+  const second = await reader.read('src/Chip.vue')
+  assert.deepEqual(names(second), ['label:text'])
+  // The read the stopped worker had ends too, saying why.
+  assert.deepEqual(await first, { error: 'The prop reader stopped.' })
+  reader.close()
+})

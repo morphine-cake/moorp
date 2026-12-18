@@ -215,10 +215,21 @@ To use a setting every time, put it in the project's `package.json` scripts, for
 ## How a big canvas stays fast
 
 Only frames on screen, and a margin around them, run, nearest first. Zoomed far out, and off screen, a frame shows a
-snapshot (a picture its preview took) and runs again when you come back or select it. Frames load from
+snapshot (a picture its preview took) and runs again when you come back or select it. While the canvas is panned or
+zoomed every frame shows its snapshot; the running previews show again when the view rests. Frames load from
 `lane-0.localhost` to `lane-5.localhost` on the same dev server, so the browser runs them in their own processes and
-the canvas stays smooth. Snapshots and sizes are kept in the browser, so a canvas opens with its frames drawn, and they
-are refreshed in the background when the code changes.
+the canvas stays smooth. Snapshots and sizes are kept in the browser, so a canvas opens with its frames drawn. Each
+snapshot is kept with a fingerprint of the files it was taken from (what its preview fetched from the dev server, plus
+the project's configuration files and lockfile): when a canvas opens, and after a save, only the frames whose files
+changed are taken again.
+
+A frame takes clicks, typing and scrolling once it is selected: the first click on a frame selects it. Until then the
+wheel over it moves the canvas.
+
+A frame nobody uses comes to rest: a few seconds after it is neither selected nor under the pointer, its animations
+pause where they are, so a canvas of animated frames costs nothing while it is only looked at. They run again as soon
+as the pointer stays on the frame or it is selected, and for a moment after a save that changed it. The button beside
+the zoom in the bottom toolbar keeps animations running in every frame.
 
 ## When something looks wrong
 
@@ -229,6 +240,13 @@ are refreshed in the background when the code changes.
 - **A frame stays on Loading:** look at the terminal running `moorp dev` for build errors.
 - **A file change does not show:** frames follow Vite's hot reload. Files outside the project, or ignored by Vite's
   watcher, do not trigger it.
+- **An animation stops after a few seconds:** the frame is at rest (see above). Point at it or select it, or turn on
+  "Keep animations running in every frame" in the bottom toolbar. Videos, GIFs and what a script draws by itself are
+  not paused.
+- **Something disappears from a frame while the canvas moves:** the frame then shows its snapshot, and a snapshot
+  cannot hold what the browser does not let a page copy: a CSS background image, a video or an embedded page from
+  another site that sends no CORS headers. (An `<img>` from such a site is shown over the snapshot.) Serve the file
+  from the project, or use an `<img>`.
 
 ## For AI assistants
 

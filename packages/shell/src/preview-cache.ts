@@ -1,13 +1,21 @@
 /**
  * Snapshots and measured sizes kept in the browser (IndexedDB) between visits, per canvas and frame, so a canvas that
- * opens shows its frames at once instead of placeholders. They are refreshed in the background, since the code may
- * have changed while the canvas was closed. Nothing here leaves the machine.
+ * opens shows its frames at once instead of placeholders. A snapshot is kept with the list of files it was taken
+ * from: one whose files changed while the canvas was closed is taken again in the background. Nothing here leaves
+ * the machine.
  *
  * On by default; `moorp dev --no-snapshot-cache` (or `snapshotCache: false`) turns it off, and then what was kept
  * before is deleted. Rows of canvases that no longer exist (deleted, renamed, removed on disk) are deleted too.
  */
+import type { SnapshotImage } from '@moorp/core'
 
-export type CachedSnapshot = { blob: Blob; key: string; width: number; height: number }
+/**
+ * `scale`: picture pixels per frame pixel (missing from rows kept by an older version, which took small ones).
+ * `files`, `hash`: the files the picture was taken from and their fingerprint then (see previews.ts). Missing when
+ * that is not known: the picture then counts as out of date when the canvas opens.
+ * `images`: other sites' images the picture could not hold (addresses and places, not the images themselves).
+ */
+export type CachedSnapshot = { blob: Blob; key: string; width: number; height: number; scale?: number; files?: string[]; hash?: string; images?: SnapshotImage[] }
 export type CachedSize = { key: string; w: number; h: number }
 type Row<T> = { canvas: string; frame: string; value: T }
 
