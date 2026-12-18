@@ -3,6 +3,7 @@ import { nextTick, ref } from 'vue'
 import { Plus, X } from 'lucide-vue-next'
 import Button from '@/components/ui/Button.vue'
 import Tooltip from '@/components/ui/Tooltip.vue'
+import ThemeToggle from '@/components/ui/ThemeToggle.vue'
 import { addColumn, addRow, columnKind, parseCell, removeColumn, removeRow, renameColumn, setCell, ws } from '../workspace'
 
 // The open mock data table as an editable grid: every cell is a field, changes are saved to the JSON file.
@@ -56,6 +57,7 @@ function down(e: KeyboardEvent) {
       <span class="type-body-s fg-ghost tabular-nums">{{ ws.rows?.length ?? 0 }} rows · {{ ws.columns.length }} columns</span>
       <Button variant="secondary" size="sm" class="ml-auto text-xs" :disabled="!ws.rows" @click="addRowAndFocus"><Plus /> Row</Button>
       <Button variant="secondary" size="sm" class="text-xs" :disabled="!ws.rows" @click="startEdit(null)"><Plus /> Column</Button>
+      <ThemeToggle />
     </div>
 
     <div v-if="ws.tableErrors.length" class="bg-error-soft fg-error-strong type-body-s m-4 rounded-xl p-3">

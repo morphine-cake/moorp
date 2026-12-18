@@ -1,0 +1,157 @@
+{
+  "version": 1,
+  "frames": [
+    {
+      "id": "frame-1",
+      "name": "Customers / All",
+      "type": "page",
+      "source": {
+        "file": "src/pages/CustomersPage.vue"
+      },
+      "x": 0,
+      "y": 0,
+      "width": 1440,
+      "height": 900,
+      "presentation": {
+        "alignment": "start",
+        "verticalAlignment": "start",
+        "background": "var(--bg)"
+      }
+    },
+    {
+      "id": "frame-2",
+      "name": "Customers / Enterprise",
+      "type": "page",
+      "source": {
+        "file": "src/pages/CustomersPage.vue"
+      },
+      "x": 1560,
+      "y": 0,
+      "width": 1440,
+      "height": 900,
+      "props": {
+        "plan": "Enterprise"
+      },
+      "presentation": {
+        "alignment": "start",
+        "verticalAlignment": "start",
+        "background": "var(--bg)"
+      }
+    },
+    {
+      "id": "frame-3",
+      "name": "Customers / Growth",
+      "type": "page",
+      "source": {
+        "file": "src/pages/CustomersPage.vue"
+      },
+      "x": 3120,
+      "y": 0,
+      "width": 1440,
+      "height": 900,
+      "props": {
+        "plan": "Growth"
+      },
+      "presentation": {
+        "alignment": "start",
+        "verticalAlignment": "start",
+        "background": "var(--bg)"
+      }
+    },
+    {
+      "id": "frame-4",
+      "name": "Customers / Starter",
+      "type": "page",
+      "source": {
+        "file": "src/pages/CustomersPage.vue"
+      },
+      "x": 4680,
+      "y": 0,
+      "width": 1440,
+      "height": 900,
+      "props": {
+        "plan": "Starter"
+      },
+      "presentation": {
+        "alignment": "start",
+        "verticalAlignment": "start",
+        "background": "var(--bg)"
+      }
+    },
+    {
+      "id": "frame-5",
+      "name": "Customers / Search",
+      "type": "page",
+      "source": {
+        "file": "src/pages/CustomersPage.vue"
+      },
+      "x": 0,
+      "y": 1100,
+      "width": 1440,
+      "height": 900,
+      "props": {
+        "query": "united"
+      },
+      "presentation": {
+        "alignment": "start",
+        "verticalAlignment": "start",
+        "background": "var(--bg)"
+      }
+    },
+    {
+      "id": "frame-6",
+      "name": "Customers / No results",
+      "type": "page",
+      "source": {
+        "file": "src/pages/CustomersPage.vue"
+      },
+      "x": 1560,
+      "y": 1100,
+      "width": 1440,
+      "height": 900,
+      "props": {
+        "query": "zebra"
+      },
+      "presentation": {
+        "alignment": "start",
+        "verticalAlignment": "start",
+        "background": "var(--bg)"
+      }
+    },
+    {
+      "id": "frame-7",
+      "name": "Customers / dark",
+      "type": "page",
+      "source": {
+        "file": "src/pages/CustomersPage.vue"
+      },
+      "x": 3120,
+      "y": 1100,
+      "width": 1440,
+      "height": 900,
+      "presentation": {
+        "alignment": "start",
+        "verticalAlignment": "start",
+        "background": "var(--bg)",
+        "theme": "dark"
+      }
+    },
+    {
+      "id": "frame-8",
+      "name": "Customers / mobile",
+      "type": "page",
+      "source": {
+        "file": "src/pages/CustomersPage.vue"
+      },
+      "x": 4680,
+      "y": 1100,
+      "width": 375,
+      "height": 812,
+      "presentation": {
+        "alignment": "start",
+        "verticalAlignment": "start",
+        "background": "var(--bg)"
+      }
+    }
+  ]
+}

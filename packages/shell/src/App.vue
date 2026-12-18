@@ -22,6 +22,8 @@ function onKeyDown(e: KeyboardEvent) {
   // Canvas shortcuts only apply on the canvas.
   if (ws.mode !== 'design') return
   const target = e.target as HTMLElement | null
+  // Keys pressed in an open menu, list or dialog are its own: Escape closes it, rather than clearing the selection.
+  if (target?.closest?.('[role=menu], [role=listbox], [role=dialog]')) return
   // Space held = hand tool (Figma). A button or link reached with the keyboard keeps Space for itself; one that only
   // has focus because it was clicked (no focus ring) gives it up, or Space would click it again.
   if (e.code === 'Space') {

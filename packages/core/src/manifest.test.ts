@@ -122,3 +122,8 @@ test('annotations: completed notes', () => {
   assert.deepEqual(validateCanvas({ version: 1, frames: [{ ...frame, annotations: [{ ...note, done: true }] }] }), ['frames[0].annotations[0].done must be an object'])
   assert.deepEqual(validateCanvas({ version: 1, frames: [{ ...frame, annotations: [{ ...note, done: { at: 'soon' } }] }] }), ['frames[0].annotations[0].done.at must be an ISO date-time'])
 })
+
+test('a canvas may have a background colour', () => {
+  assert.deepEqual(validateCanvas({ ...createEmptyCanvas(), background: '#f8fafc' }), [])
+  assert.deepEqual(validateCanvas({ ...createEmptyCanvas(), background: 12 }), ['background must be a string'])
+})

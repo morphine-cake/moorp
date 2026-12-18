@@ -10,7 +10,10 @@ import Input from './Input.vue'
 // an eyedropper, and the project's own colour tokens (CSS custom properties found in its stylesheets).
 // The value is a CSS colour string: a hex, or `var(--token)` when a token is picked.
 const model = defineModel<string>({ default: '' })
-withDefaults(defineProps<{ placeholder?: string }>(), { placeholder: 'transparent' })
+// `placeholder` names the empty value (no colour set): it is shown in the field, and the picker offers it as its first
+// choice, so the default can be chosen again.
+const props = withDefaults(defineProps<{ placeholder?: string }>(), { placeholder: 'transparent' })
+const defaultLabel = computed(() => props.placeholder.charAt(0).toUpperCase() + props.placeholder.slice(1))
 
 type Token = { name: string; value: string; file: string }
 const tokens = ref<Token[]>([])
@@ -145,7 +148,7 @@ const solid = computed(() => toHex(hsvToRgb({ ...hsv, a: 1 })))
         align="start"
         :side-offset="12"
         :collision-padding="12"
-        class="bg-base z-50 flex max-h-[min(640px,var(--reka-popover-content-available-height))] w-[264px] flex-col gap-3 overflow-y-auto rounded-2xl border p-3 shadow-[var(--effect-nav-item)] outline-none"
+        class="bg-base z-50 flex max-h-[min(640px,var(--reka-popover-content-available-height))] w-[264px] flex-col gap-3 overflow-y-auto rounded-2xl border p-3 shadow-[var(--effect-nav-item)] outline-none [&>*]:shrink-0"
         style="box-shadow: 0 12px 40px rgb(0 0 0 / 0.18)"
       >
         <div class="flex items-center justify-between">
@@ -153,6 +156,8 @@ const solid = computed(() => toHex(hsvToRgb({ ...hsv, a: 1 })))
           <button type="button" class="fg-ghost hover:fg-base grid size-5 place-items-center rounded-sm" aria-label="Close" @click="open = false"><X class="size-4" /></button>
         </div>
 
+        <!-- Every part keeps its size (shrink-0 above): when the popover is short it scrolls, rather than squeezing the
+             square and the sliders flat. -->
         <!-- Saturation (x) and brightness (y) -->
         <div class="relative h-32 w-full cursor-crosshair touch-none overflow-hidden rounded-lg" :style="{ background: hueColor }" @pointerdown="onSquare">
           <div class="absolute inset-0" style="background: linear-gradient(to right, #fff, transparent)" />
@@ -170,7 +175,7 @@ const solid = computed(() => toHex(hsvToRgb({ ...hsv, a: 1 })))
         </div>
 
         <div class="grid grid-cols-[1fr_72px] gap-2">
-          <Input v-model="hexText" size="sm" class="font-mono uppercase" aria-label="Hex" @change="commitHex" @keydown.enter="commitHex" />
+          <Input v-model="hexText" size="sm" prefix="#" class="font-mono uppercase" aria-label="Hex" @change="commitHex" @keydown.enter="commitHex" />
           <Input v-model="alphaText" size="sm" suffix="%" aria-label="Opacity" @change="commitAlpha" @keydown.enter="commitAlpha" />
         </div>
         <button
@@ -188,6 +193,16 @@ const solid = computed(() => toHex(hsvToRgb({ ...hsv, a: 1 })))
         </div>
 
         <div class="flex flex-col gap-2">
+          <button
+            type="button"
+            class="hover:bg-field-solid-hover flex h-7 items-center gap-2 rounded-lg px-1 text-left text-xs"
+            :class="!model && 'bg-field-solid'"
+            @click="clear"
+          >
+            <span class="relative size-5 shrink-0 overflow-hidden rounded-[6px] shadow-[inset_0_0_0_1px_rgb(0_0_0/0.12)]" :class="checker" />
+            <span class="min-w-0 flex-1 truncate">{{ defaultLabel }}</span>
+            <span class="fg-ghost shrink-0 text-[11px]">Default</span>
+          </button>
           <p v-if="!tokens.length" class="fg-ghost px-1 text-[11px] leading-4">No colour tokens found. Declare colours as CSS custom properties (for example <code class="type-code-xs">--brand: #4f46e5</code>) in a stylesheet of your project.</p>
           <p v-else-if="!groups.length" class="fg-ghost px-1 text-[11px] leading-4">No colours match.</p>
           <section v-for="[file, list] in groups" :key="file" class="flex flex-col gap-0.5">

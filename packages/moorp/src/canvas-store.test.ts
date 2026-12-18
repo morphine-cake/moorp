@@ -65,17 +65,66 @@ test('a symlinked folder cannot lead outside the canvases dir', () => {
   assert.equal(existsSync(path.join(outside, 'Stolen.canvas.json')), false)
 })
 
-test('folders left empty by delete or rename are removed, the root stays', () => {
+test('a folder left empty by a delete or a move stays, until it is deleted itself', () => {
   const s = fresh()
   s.create('A/B/One')
   s.create('A/Two')
   s.remove('A/B/One')
-  assert.equal(existsSync(path.join(s.dir, 'A', 'B')), false)
-  assert.equal(existsSync(path.join(s.dir, 'A')), true)
   s.rename('A/Two', 'Two')
-  assert.equal(existsSync(path.join(s.dir, 'A')), false)
-  s.remove('Two')
-  assert.equal(existsSync(s.dir), true)
+  assert.deepEqual(s.folders(), ['A', 'A/B'])
+  assert.deepEqual(s.list(), ['Two'])
+})
+
+test('a folder moves with everything in it, but not into itself', () => {
+  const s = fresh()
+  s.create('Billing/Invoices/Views')
+  s.create('Billing/Dashboard')
+  s.createFolder('Archive')
+  s.moveFolder('Billing/Invoices', 'Archive/Invoices')
+  assert.deepEqual(s.list(), ['Archive/Invoices/Views', 'Billing/Dashboard'])
+  s.moveFolder('Billing', 'Old billing')
+  assert.deepEqual(s.folders(), ['Archive', 'Archive/Invoices', 'Old billing'])
+  assert.throws(() => s.moveFolder('Archive', 'Archive/Invoices/Archive'), /into itself/)
+  assert.throws(() => s.moveFolder('Archive', 'Old billing'), /already exists/)
+  assert.throws(() => s.moveFolder('Nope', 'Elsewhere'), /not found/)
+  assert.throws(() => s.moveFolder('Archive', '../out'), /invalid/)
+})
+
+test('folders are listed, empty ones too, and new ones can be made', () => {
+  const store = fresh()
+  store.create('Billing/Invoices/Views')
+  store.createFolder('Billing/Drafts')
+  store.createFolder('Workspace')
+  assert.deepEqual(store.folders(), ['Billing', 'Billing/Drafts', 'Billing/Invoices', 'Workspace'])
+  assert.deepEqual(store.list(), ['Billing/Invoices/Views'])
+  assert.throws(() => store.createFolder('Workspace'), /already exists/)
+  for (const bad of ['../out', 'a/../b', '.hidden', '', 'x\\y']) assert.throws(() => store.createFolder(bad), /invalid/, bad)
+  // A canvas made in the new folder, then deleted: the folder stays.
+  store.create('Workspace/Settings')
+  store.remove('Workspace/Settings')
+  assert.ok(store.folders().includes('Workspace'))
+})
+
+test('a folder is deleted with its canvases, but not if it holds anything else', () => {
+  const store = fresh()
+  store.create('Billing/Invoices/Views')
+  store.create('Billing/Invoices/Detail')
+  store.create('Billing/Dashboard')
+  store.createFolder('Billing/Invoices/Empty')
+  writeFileSync(path.join(store.dir, 'Billing', 'Invoices', '.DS_Store'), '')
+  assert.deepEqual(store.removeFolder('Billing/Invoices'), ['Billing/Invoices/Detail', 'Billing/Invoices/Views'])
+  assert.deepEqual(store.list(), ['Billing/Dashboard'])
+  assert.deepEqual(store.folders(), ['Billing'])
+  // An empty folder goes too; one that is not there is reported.
+  store.createFolder('Drafts')
+  assert.deepEqual(store.removeFolder('Drafts'), [])
+  assert.throws(() => store.removeFolder('Drafts'), /not found/)
+  // A file that is not a canvas keeps the whole folder.
+  store.create('Notes/Plan')
+  writeFileSync(path.join(store.dir, 'Notes', 'readme.md'), 'mine')
+  assert.throws(() => store.removeFolder('Notes'), /Notes\/readme\.md, which is not a canvas/)
+  assert.deepEqual(store.list(), ['Billing/Dashboard', 'Notes/Plan'])
+  for (const bad of ['../out', '.hidden', '']) assert.throws(() => store.removeFolder(bad), /invalid/, bad)
 })
 
 test('outline lists the frames of every valid canvas and skips broken files', () => {

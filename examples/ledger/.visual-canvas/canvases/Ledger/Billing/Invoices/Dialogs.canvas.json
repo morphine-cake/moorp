@@ -1,0 +1,76 @@
+{
+  "version": 1,
+  "frames": [
+    {
+      "id": "frame-1",
+      "name": "New invoice",
+      "type": "design",
+      "source": {
+        "file": "src/components/NewInvoiceDialog.vue"
+      },
+      "x": 0,
+      "y": 0,
+      "width": 720,
+      "height": 720,
+      "presentation": {
+        "background": "var(--bg)"
+      }
+    },
+    {
+      "id": "frame-2",
+      "name": "New invoice / for a customer",
+      "type": "design",
+      "source": {
+        "file": "src/components/NewInvoiceDialog.vue"
+      },
+      "x": 840,
+      "y": 0,
+      "width": 720,
+      "height": 720,
+      "props": {
+        "customer": "harbor"
+      },
+      "presentation": {
+        "background": "var(--bg)"
+      }
+    },
+    {
+      "id": "frame-3",
+      "name": "Record payment",
+      "type": "design",
+      "source": {
+        "file": "src/components/RecordPaymentDialog.vue"
+      },
+      "x": 1680,
+      "y": 0,
+      "width": 720,
+      "height": 720,
+      "props": {
+        "invoice": "INV-1042",
+        "amount": 3470
+      },
+      "presentation": {
+        "background": "var(--bg)"
+      }
+    },
+    {
+      "id": "frame-4",
+      "name": "Record payment / overdue",
+      "type": "design",
+      "source": {
+        "file": "src/components/RecordPaymentDialog.vue"
+      },
+      "x": 2520,
+      "y": 0,
+      "width": 720,
+      "height": 720,
+      "props": {
+        "invoice": "INV-1040",
+        "amount": 4160
+      },
+      "presentation": {
+        "background": "var(--bg)"
+      }
+    }
+  ]
+}

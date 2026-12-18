@@ -56,7 +56,7 @@ function confirmDelete() {
 </script>
 
 <template>
-  <aside class="panel bg-base flex min-w-0 flex-col overflow-auto border-l">
+  <aside class="panel bg-base flex min-w-0 flex-col overflow-auto border-l [scrollbar-gutter:stable]">
     <template v-if="ws.prototype">
       <header class="flex flex-col gap-1.5 border-b p-3">
         <div class="flex items-center gap-2">

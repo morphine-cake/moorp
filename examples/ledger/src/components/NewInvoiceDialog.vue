@@ -5,9 +5,11 @@ import UiButton from './UiButton.vue'
 import FormField from './FormField.vue'
 import { createInvoice, customers, money } from '../app/data'
 
+// `customer` picks who the invoice is for (a customer's page opens it with them chosen).
+const props = defineProps<{ customer?: string }>()
 const emit = defineEmits<{ close: []; created: [id: string] }>()
 
-const customer = ref(customers[0]?.id ?? '')
+const customer = ref(props.customer ?? customers[0]?.id ?? '')
 const description = ref('')
 const quantity = ref(1)
 const price = ref<number | null>(null)

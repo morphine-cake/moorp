@@ -1,4 +1,4 @@
-import { mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, rmdirSync, writeFileSync, existsSync } from 'node:fs'
+import { lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync, existsSync } from 'node:fs'
 import path from 'node:path'
 import { createEmptyCanvas, isValidCanvasPath, validateCanvas, type Canvas } from '@moorp/core'
 import { HttpError } from './http.ts'
@@ -45,6 +45,56 @@ export function createCanvasStore(root: string) {
     }
     walk(dir)
     return out.sort((a, b) => a.localeCompare(b))
+  }
+
+  /** Every folder under the canvases root, empty ones too (`Components`, `Components/Buttons`), so that a folder made
+   *  in the sidebar shows before it holds a canvas. */
+  function folders(): string[] {
+    const out: string[] = []
+    const walk = (d: string) => {
+      if (!existsSync(d)) return
+      for (const e of readdirSync(d, { withFileTypes: true })) {
+        if (!e.isDirectory() || e.isSymbolicLink()) continue
+        const full = path.join(d, e.name)
+        const p = path.relative(dir, full).split(path.sep).join('/')
+        if (!isValidCanvasPath(p)) continue
+        out.push(p)
+        walk(full)
+      }
+    }
+    walk(dir)
+    return out.sort((a, b) => a.localeCompare(b))
+  }
+
+  /** A new, empty folder. Its name follows the rules of a canvas path. It stays, empty or not, until it is deleted
+   *  (removeFolder). */
+  function createFolder(folderPath: unknown): void {
+    fileFor(folderPath) // the same checks as for a canvas at that path: a valid name, inside the canvases folder
+    const full = path.join(dir, ...(folderPath as string).split('/'))
+    if (existsSync(full)) throw new HttpError(409, 'a folder with that name already exists')
+    mkdirSync(full, { recursive: true })
+  }
+
+  /** Deletes a folder with the canvases and folders in it, and returns the canvases it deleted. A folder that holds
+   *  anything else (a file that is not a canvas, a link) is refused and left as it is. */
+  function removeFolder(folderPath: unknown): string[] {
+    fileFor(folderPath) // a valid name, inside the canvases folder
+    const full = path.join(dir, ...(folderPath as string).split('/'))
+    if (!existsSync(full) || !lstatSync(full).isDirectory()) throw new HttpError(404, 'folder not found')
+    const canvases: string[] = []
+    const walk = (d: string) => {
+      for (const e of readdirSync(d, { withFileTypes: true })) {
+        const f = path.join(d, e.name)
+        if (e.isDirectory() && !e.isSymbolicLink()) walk(f)
+        else if (e.isFile() && pathOf(f)) canvases.push(pathOf(f)!)
+        else if (!(e.isFile() && e.name === '.DS_Store')) {
+          throw new HttpError(409, `the folder holds ${path.relative(dir, f).split(path.sep).join('/')}, which is not a canvas: nothing was deleted`)
+        }
+      }
+    }
+    walk(full)
+    rmSync(full, { recursive: true })
+    return canvases.sort((a, b) => a.localeCompare(b))
   }
 
   function read(canvasPath: string): { canvas: unknown; errors: string[] } {
@@ -94,19 +144,11 @@ export function createCanvasStore(root: string) {
     writeAtomic(file, createEmptyCanvas())
   }
 
-  /** Removes folders left empty by a delete or rename, up to (not including) the canvases root. */
-  function pruneEmpty(from: string) {
-    for (let d = from; d !== dir && !path.relative(dir, d).startsWith('..'); d = path.dirname(d)) {
-      if (!existsSync(d) || readdirSync(d).length) return
-      rmdirSync(d)
-    }
-  }
-
   function remove(canvasPath: string): void {
     const file = fileFor(canvasPath)
     if (!existsSync(file)) throw new HttpError(404, 'canvas not found')
+    // Its folder stays, empty or not: folders are made and deleted on their own (createFolder, removeFolder).
     rmSync(file)
-    pruneEmpty(path.dirname(file))
   }
 
   function rename(from: string, to: string): void {
@@ -116,10 +158,22 @@ export function createCanvasStore(root: string) {
     if (existsSync(b)) throw new HttpError(409, 'a canvas with that name already exists')
     mkdirSync(path.dirname(b), { recursive: true })
     renameSync(a, b)
-    pruneEmpty(path.dirname(a))
   }
 
-  return { dir, list, outline, read, write, create, remove, rename, pathOf }
+  /** Moves or renames a folder, with everything in it. It cannot go into itself. */
+  function moveFolder(from: unknown, to: unknown): void {
+    fileFor(from)
+    fileFor(to)
+    const a = path.join(dir, ...(from as string).split('/'))
+    const b = path.join(dir, ...(to as string).split('/'))
+    if (!existsSync(a) || !lstatSync(a).isDirectory()) throw new HttpError(404, 'folder not found')
+    if (to === from || (to as string).startsWith(from + '/')) throw new HttpError(400, 'a folder cannot go into itself')
+    if (existsSync(b)) throw new HttpError(409, 'a folder with that name already exists')
+    mkdirSync(path.dirname(b), { recursive: true })
+    renameSync(a, b)
+  }
+
+  return { dir, list, folders, outline, read, write, create, createFolder, removeFolder, moveFolder, remove, rename, pathOf }
 }
 
 export type CanvasStore = ReturnType<typeof createCanvasStore>

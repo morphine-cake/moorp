@@ -9,7 +9,7 @@ const toggledGroups = reactive(new Set<string>())
 // The tab is the frame's type: a component frame fits its content, a page frame is a screen size.
 // Beside a frame's File field it sets the file that frame shows (and its type).
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
-import { ChevronRight, Component as ComponentIcon, Folder, LayoutGrid, Monitor, Search, SquareDashed } from 'lucide-vue-next'
+import { ChevronRight, Component as ComponentIcon, Folder, LayoutDashboard, Monitor, Search, SquareDashed } from 'lucide-vue-next'
 import { api } from '../api'
 import { addFrame, bindSource, frameNameFor, setFrameType, state } from '../store'
 import { groupSources, ON_CANVAS, searchSources, type Row } from '../source-groups'
@@ -194,7 +194,7 @@ const tabClass = (t: Tab) => [
         >
           <template v-if="item.kind === 'group'">
             <ChevronRight class="fg-ghost size-3.5 shrink-0 transition-transform" :class="item.open ? 'rotate-90' : ''" />
-            <component :is="item.key === ON_CANVAS ? LayoutGrid : Folder" class="fg-ghost size-4 shrink-0" />
+            <component :is="item.key === ON_CANVAS ? LayoutDashboard : Folder" class="fg-ghost size-4 shrink-0" />
             <span class="min-w-0 flex-1 truncate text-xs font-medium" :title="item.label">{{ item.label }}</span>
             <span class="fg-ghost text-[11px] tabular-nums">{{ item.count }}</span>
           </template>

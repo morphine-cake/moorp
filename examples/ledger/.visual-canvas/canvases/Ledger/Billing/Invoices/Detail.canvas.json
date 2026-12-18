@@ -1,0 +1,146 @@
+{
+  "version": 1,
+  "frames": [
+    {
+      "id": "frame-1",
+      "name": "Invoice / Open",
+      "type": "page",
+      "source": {
+        "file": "src/pages/InvoiceDetailPage.vue"
+      },
+      "x": 0,
+      "y": 0,
+      "width": 1440,
+      "height": 900,
+      "props": {
+        "id": "INV-1042"
+      },
+      "presentation": {
+        "alignment": "start",
+        "verticalAlignment": "start",
+        "background": "var(--bg)"
+      }
+    },
+    {
+      "id": "frame-2",
+      "name": "Invoice / Overdue",
+      "type": "page",
+      "source": {
+        "file": "src/pages/InvoiceDetailPage.vue"
+      },
+      "x": 1560,
+      "y": 0,
+      "width": 1440,
+      "height": 900,
+      "props": {
+        "id": "INV-1040"
+      },
+      "presentation": {
+        "alignment": "start",
+        "verticalAlignment": "start",
+        "background": "var(--bg)"
+      }
+    },
+    {
+      "id": "frame-3",
+      "name": "Invoice / Paid",
+      "type": "page",
+      "source": {
+        "file": "src/pages/InvoiceDetailPage.vue"
+      },
+      "x": 3120,
+      "y": 0,
+      "width": 1440,
+      "height": 900,
+      "props": {
+        "id": "INV-1037"
+      },
+      "presentation": {
+        "alignment": "start",
+        "verticalAlignment": "start",
+        "background": "var(--bg)"
+      }
+    },
+    {
+      "id": "frame-4",
+      "name": "Invoice / Draft",
+      "type": "page",
+      "source": {
+        "file": "src/pages/InvoiceDetailPage.vue"
+      },
+      "x": 4680,
+      "y": 0,
+      "width": 1440,
+      "height": 900,
+      "props": {
+        "id": "INV-1044"
+      },
+      "presentation": {
+        "alignment": "start",
+        "verticalAlignment": "start",
+        "background": "var(--bg)"
+      }
+    },
+    {
+      "id": "frame-5",
+      "name": "Invoice / Not found",
+      "type": "page",
+      "source": {
+        "file": "src/pages/InvoiceDetailPage.vue"
+      },
+      "x": 0,
+      "y": 1100,
+      "width": 1440,
+      "height": 900,
+      "props": {
+        "id": "INV-9999"
+      },
+      "presentation": {
+        "alignment": "start",
+        "verticalAlignment": "start",
+        "background": "var(--bg)"
+      }
+    },
+    {
+      "id": "frame-6",
+      "name": "Invoice / dark",
+      "type": "page",
+      "source": {
+        "file": "src/pages/InvoiceDetailPage.vue"
+      },
+      "x": 1560,
+      "y": 1100,
+      "width": 1440,
+      "height": 900,
+      "props": {
+        "id": "INV-1040"
+      },
+      "presentation": {
+        "alignment": "start",
+        "verticalAlignment": "start",
+        "background": "var(--bg)",
+        "theme": "dark"
+      }
+    },
+    {
+      "id": "frame-7",
+      "name": "Invoice / mobile",
+      "type": "page",
+      "source": {
+        "file": "src/pages/InvoiceDetailPage.vue"
+      },
+      "x": 3120,
+      "y": 1100,
+      "width": 375,
+      "height": 812,
+      "props": {
+        "id": "INV-1040"
+      },
+      "presentation": {
+        "alignment": "start",
+        "verticalAlignment": "start",
+        "background": "var(--bg)"
+      }
+    }
+  ]
+}

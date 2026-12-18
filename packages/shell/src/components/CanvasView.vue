@@ -5,6 +5,7 @@ import { fitFrames, redo, runAction, state, undo } from '../store'
 import Button from '@/components/ui/Button.vue'
 import Separator from '@/components/ui/Separator.vue'
 import Tooltip from '@/components/ui/Tooltip.vue'
+import ThemeToggle from '@/components/ui/ThemeToggle.vue'
 import FrameBox from './FrameBox.vue'
 import FramePicker from './FramePicker.vue'
 import { startScheduler } from '../previews'
@@ -161,7 +162,7 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div ref="host" class="host" :class="{ dragging: state.dragging, panning: state.spaceDown, moving: motion.moving, annotating: state.annotating, 'no-titles': noTitles }" @wheel="onWheel" @pointerdown="onPointerDown" @pointermove.passive="pointerMoved" @pointerover.passive="pointerMoved" @pointerleave="pointerLeft" @scroll="unscroll">
+  <div ref="host" class="host" :style="{ backgroundColor: state.canvas?.background }" :class="{ dragging: state.dragging, panning: state.spaceDown, moving: motion.moving, annotating: state.annotating, 'no-titles': noTitles }" @wheel="onWheel" @pointerdown="onPointerDown" @pointermove.passive="pointerMoved" @pointerover.passive="pointerMoved" @pointerleave="pointerLeft" @scroll="unscroll">
     <!-- Its transform and the zoom it is sized for (`--s`, `--k`) are written by the camera, not bound here. -->
     <div ref="world" class="world">
       <FrameBox v-for="f in frames" :key="f.id" :frame="f" @zoom="onFrameZoom" @pan="onFramePan" />
@@ -189,21 +190,21 @@ onUnmounted(() => {
           @click="runAction({ type: 'annotate' })"
         ><MessageSquarePlus /></Button>
       </Tooltip>
-      <Separator orientation="vertical" class="mx-1 h-5" />
+      <Separator orientation="vertical" class="mx-1 h-5 self-center" />
       <Tooltip text="Undo" shortcut="⌘Z" side="top">
         <Button variant="ghost" size="icon-sm" aria-label="Undo" :disabled="!state.canUndo" @click="undo"><Undo2 /></Button>
       </Tooltip>
       <Tooltip text="Redo" shortcut="⇧⌘Z" side="top">
         <Button variant="ghost" size="icon-sm" aria-label="Redo" :disabled="!state.canRedo" @click="redo"><Redo2 /></Button>
       </Tooltip>
-      <Separator orientation="vertical" class="mx-1 h-5" />
+      <Separator orientation="vertical" class="mx-1 h-5 self-center" />
       <Tooltip text="Zoom to fit" shortcut="⇧1" side="top">
         <Button variant="ghost" size="icon-sm" aria-label="Zoom to fit all frames" @click="fitFrames()"><Maximize /></Button>
       </Tooltip>
       <Tooltip text="Zoom to 100%" shortcut="⇧0" side="top">
         <Button variant="ghost" size="sm" class="zoom w-14 tabular-nums" aria-label="Zoom level" @click="runAction({ type: 'zoom100' })"><ZoomPercent /></Button>
       </Tooltip>
-      <Separator orientation="vertical" class="mx-1 h-5" />
+      <Separator orientation="vertical" class="mx-1 h-5 self-center" />
       <!-- Off (as it starts): the animations of a frame nobody uses are paused (rest.ts). -->
       <Tooltip :text="attention.keepRunning ? 'Animations run in every frame. Click to pause them in frames you are not using' : 'Animations pause in frames you are not using. Click to keep them running'" side="top">
         <Button
@@ -215,6 +216,7 @@ onUnmounted(() => {
           @click="setKeepRunning(!attention.keepRunning)"
         ><Activity /></Button>
       </Tooltip>
+      <ThemeToggle side="top" />
     </div>
 
     <FramePicker v-if="state.picker" :key="(state.picker.frameId ?? 'add') + state.picker.tab" />
